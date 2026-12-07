@@ -1,6 +1,6 @@
 // Cache para que la app abra sin señal en el gimnasio.
 // Subí CACHE cuando cambien los archivos para forzar la actualización.
-const CACHE = 'gimnasio-v3';
+const CACHE = 'gimnasio-v4';
 const FILES = [
   './', 'index.html', 'styles.css', 'app.js', 'routine.json', 'manifest.webmanifest',
   'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'
@@ -20,7 +20,8 @@ self.addEventListener('activate', e => {
 
 // Red primero (para recibir actualizaciones), cache si no hay señal.
 self.addEventListener('fetch', e => {
-  if (e.request.method !== 'GET') return;
+  // Solo archivos de la app: las llamadas a GitHub nunca pasan por el cache.
+  if (e.request.method !== 'GET' || new URL(e.request.url).origin !== self.location.origin) return;
   e.respondWith(
     fetch(e.request)
       .then(res => {

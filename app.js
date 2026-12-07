@@ -6,9 +6,10 @@
 const KEY = 'gimnasio:data';
 const TOKEN_KEY = 'gimnasio:token';
 const DEFAULT_REPO = 'Battlenet84/gimnasio-datos';
-const empty = () => ({ version: 2, workouts: [], meals: [], sports: [], routine: null, repo: DEFAULT_REPO, lastSent: null, review: null, health: {}, watchSeen: [] });
+const empty = () => ({ version: 2, workouts: [], meals: [], sports: [], routine: null, repo: DEFAULT_REPO, lastSent: null, review: null, health: {}, imported: [] });
 let data = load();
 let defaultRoutine = null;
+data.sports = data.sports.filter(s => s.source !== 'watch');
 
 function load() {
   try { return Object.assign(empty(), JSON.parse(localStorage.getItem(KEY)) || {}); }
@@ -41,20 +42,32 @@ function healthFor(date) {
   return { sleep: toMinutes(h.sueno ?? h.sueno_min), hrv: firstNum(h.vfc ?? h.vfc_ms), rhr: firstNum(h.fc_reposo) };
 }
 const SPORT_MAP = [[/soccer|f[uú]tbol|football/i, 'Fútbol'], [/tennis|tenis/i, 'Tenis']];
-function importWatchWorkouts() {
-  data.watchSeen = data.watchSeen || [];
-  let added = 0;
+// Entrenamientos del Watch (de los archivos de salud), sin duplicados.
+function watchWorkouts() {
+  const seen = new Set(), out = [];
   Object.values(data.health || {}).forEach(h => (h.entrenos || []).forEach(w => {
-    const sport = (SPORT_MAP.find(([re]) => re.test(String(w.tipo))) || [])[1];
     const id = String(w.inicio || '');
-    const minutes = toMinutes(w.duracion ?? w.min);
-    if (!sport || !id || !minutes || data.watchSeen.includes(id)) return;
-    const d = new Date(id); const date = isNaN(d) ? String(id).slice(0, 10) : ymd(d);
-    data.watchSeen.push(id);
-    data.sports.push({ id: uid(), date, sport, minutes, intensity: null, notes: '⌚ Apple Watch', source: 'watch' });
-    added++;
+    if (!id || seen.has(id)) return;
+    seen.add(id);
+    const d = new Date(id);
+    out.push({
+      id, date: isNaN(d) ? id.slice(0, 10) : ymd(d),
+      time: isNaN(d) ? '' : `${pad(d.getHours())}:${pad(d.getMinutes())}`,
+      type: String(w.tipo || 'Entrenamiento'), minutes: toMinutes(w.duracion ?? w.min),
+      guess: (SPORT_MAP.find(([re]) => re.test(String(w.tipo))) || [])[1] || null
+    });
   }));
-  return added;
+  return out.sort((a, b) => b.id.localeCompare(a.id));
+}
+const linkedIds = () => new Set(data.sports.map(s => s.watchId).filter(Boolean));
+// Si cargás un deporte a mano o por atajo y ese día hay un solo entrenamiento del Watch sin etiquetar, se vinculan.
+function autoLink(entry) {
+  if (entry.watchId) return;
+  const linked = linkedIds();
+  const cands = watchWorkouts().filter(w => w.date === entry.date && !linked.has(w.id));
+  const same = cands.filter(w => w.guess === entry.sport);
+  if (same.length === 1) entry.watchId = same[0].id;
+  else if (cands.length === 1) entry.watchId = cands[0].id;
 }
 
 const DIAS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
@@ -336,18 +349,32 @@ function renderComidas() {
 const SPORTS = ['Fútbol', 'Tenis', 'Otro'];
 function renderDeportes() {
   const recent = [...data.sports].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 30);
-  view.innerHTML = `${dateField()}
-  <div class="card stack">
+  const linked = linkedIds();
+  const wmap = Object.fromEntries(watchWorkouts().map(w => [w.id, w]));
+  const pending = watchWorkouts().filter(w => !linked.has(w.id)).slice(0, 10);
+  const lab = ui.labeling && wmap[ui.labeling];
+  if (lab) ui.date = lab.date;
+  view.innerHTML = `
+  ${pending.length ? `<div class="card"><h2>⌚ Del Watch, sin etiquetar</h2>
+    <div class="muted">Decime qué fue cada uno así el entrenador lo interpreta bien.</div>
+    ${pending.map(w => `<div class="list-item"><div><h3>${esc(w.type)} · ${w.minutes ?? '?'} min</h3>
+      <div class="muted">${fmtDate(w.date)}${w.time ? ' · ' + w.time : ''}</div></div>
+      <button class="btn small ${ui.labeling === w.id ? '' : 'secondary'}" data-label="${esc(w.id)}">Etiquetar</button></div>`).join('')}
+  </div>` : ''}
+  ${dateField()}
+  <div class="card stack" id="spForm">
+    ${lab ? `<div class="watch">⌚ Etiquetando: ${esc(lab.type)} de ${fmtDate(lab.date)} ${esc(lab.time)} · ${lab.minutes ?? '?'} min <button class="link" id="spCancel">cancelar</button></div>` : ''}
     <div class="seg" id="sport">${SPORTS.map(s => `<button class="${s === ui.sport ? 'active' : ''}" data-v="${s}">${s}</button>`).join('')}</div>
-    <div><label>Duración (minutos)</label><input id="spMin" inputmode="numeric" placeholder="Ej: 90"></div>
+    <div><label>Duración (minutos)</label><input id="spMin" inputmode="numeric" placeholder="Ej: 90" value="${lab && lab.minutes ? lab.minutes : ''}"></div>
     <div><label>Intensidad</label><div class="seg" id="spInt">${[1, 2, 3, 4, 5].map(i => `<button class="${i === ui.intensity ? 'active' : ''}" data-v="${i}">${i}</button>`).join('')}</div></div>
     <div><label>Notas (opcional)</label><input id="spNote" placeholder="Ej: partido 11, mucho sprint"></div>
     <button class="btn" id="spAdd">Guardar</button>
   </div>
   <div class="card"><h2>Últimas sesiones</h2>
-    ${recent.length ? recent.map(s => `<div class="list-item"><div><h3>${esc(s.sport)} · ${s.minutes} min</h3>
-      <div class="muted">${fmtDate(s.date)} · ${s.intensity ? `intensidad ${s.intensity}/5` : 'sin intensidad'}${s.notes ? ' · ' + esc(s.notes) : ''}</div></div>
-      <button class="del" data-del="${s.id}" aria-label="Borrar">✕</button></div>`).join('')
+    ${recent.length ? recent.map(s => { const w = s.watchId && wmap[s.watchId]; return `<div class="list-item"><div><h3>${esc(s.sport)} · ${s.minutes} min</h3>
+      <div class="muted">${fmtDate(s.date)} · ${s.intensity ? `intensidad ${s.intensity}/5` : 'sin intensidad'}${s.notes ? ' · ' + esc(s.notes) : ''}</div>
+      ${w ? `<div class="muted">⌚ ${esc(w.type)} · ${w.minutes ?? '?'} min</div>` : ''}</div>
+      <button class="del" data-del="${s.id}" aria-label="Borrar">✕</button></div>`; }).join('')
       : '<div class="empty">Todavía no cargaste deportes.</div>'}
   </div>`;
   bindDate();
@@ -356,10 +383,17 @@ function renderDeportes() {
     view.querySelectorAll(`#${id} button`).forEach(x => x.classList.toggle('active', x === b));
   }));
   seg('sport', 'sport', String); seg('spInt', 'intensity', Number);
+  view.querySelectorAll('[data-label]').forEach(b => b.addEventListener('click', () => {
+    ui.labeling = b.dataset.label; const w = wmap[ui.labeling]; if (w && w.guess) ui.sport = w.guess;
+    render(); document.getElementById('spForm').scrollIntoView({ behavior: 'smooth' });
+  }));
+  document.getElementById('spCancel')?.addEventListener('click', () => { ui.labeling = null; render(); });
   document.getElementById('spAdd').addEventListener('click', () => {
     const minutes = num(document.getElementById('spMin').value);
     if (!minutes) { toast('Poné cuántos minutos'); return; }
-    data.sports.push({ id: uid(), date: ui.date, sport: ui.sport, minutes, intensity: ui.intensity, notes: document.getElementById('spNote').value.trim() });
+    const entry = { id: uid(), date: ui.date, sport: ui.sport, minutes, intensity: ui.intensity, notes: document.getElementById('spNote').value.trim() };
+    if (lab) entry.watchId = lab.id; else autoLink(entry);
+    data.sports.push(entry); ui.labeling = null;
     save(); toast('Sesión guardada'); render();
   });
   bindDelete('sports');
@@ -518,6 +552,7 @@ async function pullFromCoach() {
     } catch {}
   }
   await pullHealth().catch(() => {});
+  await pullEntries().catch(() => {});
   save();
 }
 async function pullHealth() {
@@ -532,8 +567,30 @@ async function pullHealth() {
     const r = await ghRead('salud/' + f.name).catch(() => null);
     if (r) { try { data.health[date] = JSON.parse(r.text); } catch {} }
   }
-  const n = importWatchWorkouts();
-  if (n) toast(`${n} partido${n > 1 ? 's' : ''} cargado${n > 1 ? 's' : ''} desde el Watch`);
+  data.sports.forEach(autoLink);
+}
+// Lo que cargás con los atajos (Fútbol, Tenis, Comida) llega como entradas/*.json.
+async function pullEntries() {
+  const res = await gh('entradas');
+  if (!res.ok) return;
+  data.imported = data.imported || [];
+  const files = (await res.json()).filter(f => f.name.endsWith('.json') && !data.imported.includes(f.name));
+  let n = 0;
+  for (const f of files) {
+    const r = await ghRead('entradas/' + f.name).catch(() => null);
+    if (!r) continue;
+    let e; try { e = JSON.parse(r.text); } catch { data.imported.push(f.name); continue; }
+    const date = /^\d{4}-\d{2}-\d{2}/.test(String(e.fecha)) ? String(e.fecha).slice(0, 10) : f.name.slice(0, 10);
+    const tipo = String(e.tipo || '').toLowerCase();
+    if (tipo === 'comida') {
+      data.meals.push({ id: uid(), date, type: MEALS.find(m => m.toLowerCase() === String(e.comida || '').toLowerCase()) || 'Colación', text: String(e.texto || ''), protein: firstNum(e.proteina), source: 'atajo' });
+    } else {
+      const entry = { id: uid(), date, sport: String(e.deporte || 'Otro'), minutes: toMinutes(`${e.minutos} min`) || 0, intensity: firstNum(e.intensidad), notes: String(e.nota || ''), source: 'atajo' };
+      autoLink(entry); data.sports.push(entry);
+    }
+    data.imported.push(f.name); n++;
+  }
+  if (n) toast(`${n} registro${n > 1 ? 's' : ''} cargado${n > 1 ? 's' : ''} desde atajos`);
 }
 async function sendToCoach() {
   if (!localStorage.getItem(TOKEN_KEY)) { toast('Primero configurá la conexión en Ajustes'); tab = 'ajustes'; render(); return; }
@@ -630,4 +687,11 @@ function renderAjustes() {
 fetch('routine.json').then(r => r.json()).then(r => { defaultRoutine = r; }).catch(() => {}).finally(render);
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 // Al abrir, si hay conexión configurada, trae mensaje y rutina del entrenador.
-if (localStorage.getItem(TOKEN_KEY) && navigator.onLine) pullFromCoach().then(() => render()).catch(() => {});
+let lastPull = 0;
+function maybePull() {
+  if (!localStorage.getItem(TOKEN_KEY) || !navigator.onLine || Date.now() - lastPull < 60000) return;
+  lastPull = Date.now();
+  pullFromCoach().then(() => { if (!document.activeElement || !/INPUT|TEXTAREA/.test(document.activeElement.tagName)) render(); }).catch(() => {});
+}
+maybePull();
+document.addEventListener('visibilitychange', () => { if (!document.hidden) maybePull(); });

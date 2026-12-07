@@ -13,3 +13,5 @@ App personal (PWA) para registrar rutina de gimnasio, pesos y repeticiones, comi
 
 - `revision.md`: mensaje de la revisión semanal, se muestra en la pestaña Semana.
 - `rutina.json`: si existe y es válida, reemplaza la rutina del celular.
+- `salud/AAAA-MM-DD.json`: lo sube el atajo de Apple Salud (sueño, VFC, FC en reposo, entrenamientos del Watch). Los entrenamientos del Watch aparecen en Deportes para etiquetarlos.
+- `entradas/*.json`: lo suben los atajos de carga rápida (`{"tipo":"deporte","deporte","fecha","minutos","intensidad","nota"}` o `{"tipo":"comida","comida","fecha","texto","proteina"}`). La app los importa una sola vez.
