@@ -569,6 +569,28 @@ async function pullHealth() {
   }
   data.sports.forEach(autoLink);
 }
+// Atajo "Anotar": texto libre dictado ("fútbol 90 minutos intensidad 4", "almorcé milanesa con puré").
+const NUM_WORDS = { un: 1, una: 1, uno: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5 };
+function parseQuick(text, date, fileName) {
+  const t = text.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+  const sport = /tenis/.test(t) ? 'Tenis' : /futbol|partido|fulbo/.test(t) ? 'Fútbol' : /gimnasio|gym|corr(i|er)|nado|nadar|bici/.test(t) ? 'Otro' : null;
+  if (sport) {
+    let min = null, m;
+    if ((m = t.match(/(\d+)\s*(min|minutos|')/))) min = +m[1];
+    else if ((m = t.match(/(\d+|un|una|dos|tres)\s*horas?( y media)?/))) min = (NUM_WORDS[m[1]] || +m[1]) * 60 + (m[2] ? 30 : 0);
+    else if (/hora y media/.test(t)) min = 90;
+    else if (/media hora/.test(t)) min = 30;
+    else if ((m = t.match(/\b(\d{2,3})\b/))) min = +m[1];
+    const im = t.match(/intensidad\s*(\d|uno|dos|tres|cuatro|cinco)|(\d)\s*de\s*5/);
+    const intensidad = im ? (NUM_WORDS[im[1]] || +(im[1] || im[2])) : null;
+    return { tipo: 'deporte', deporte: sport, fecha: date, minutos: min || 0, intensidad, nota: text };
+  }
+  const hour = +(fileName.match(/-(\d{2})\d{4}\.json$/) || [])[1];
+  const comida = /desayun/.test(t) ? 'Desayuno' : /almuerz|almorce/.test(t) ? 'Almuerzo' : /merend/.test(t) ? 'Merienda' : /cena|cene/.test(t) ? 'Cena'
+    : /snack|colacion/.test(t) ? 'Colación' : isNaN(hour) ? 'Colación' : hour < 11 ? 'Desayuno' : hour < 16 ? 'Almuerzo' : hour < 20 ? 'Merienda' : 'Cena';
+  const pm = t.match(/(\d+)\s*(g|gr|gramos)\s*(de\s*)?prot/);
+  return { tipo: 'comida', comida, fecha: date, texto: text, proteina: pm ? +pm[1] : null };
+}
 // Lo que cargás con los atajos (Fútbol, Tenis, Comida) llega como entradas/*.json.
 async function pullEntries() {
   const res = await gh('entradas');
@@ -581,6 +603,7 @@ async function pullEntries() {
     if (!r) continue;
     let e; try { e = JSON.parse(r.text); } catch { data.imported.push(f.name); continue; }
     const date = /^\d{4}-\d{2}-\d{2}/.test(String(e.fecha)) ? String(e.fecha).slice(0, 10) : f.name.slice(0, 10);
+    if (String(e.tipo || '').toLowerCase() === 'texto') e = parseQuick(String(e.texto || ''), date, f.name);
     const tipo = String(e.tipo || '').toLowerCase();
     if (tipo === 'comida') {
       data.meals.push({ id: uid(), date, type: MEALS.find(m => m.toLowerCase() === String(e.comida || '').toLowerCase()) || 'Colación', text: String(e.texto || ''), protein: firstNum(e.proteina), source: 'atajo' });
