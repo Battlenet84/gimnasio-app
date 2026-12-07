@@ -25,9 +25,16 @@
     <button data-tab="hoy" class="active"><span>🏋️</span>Rutina</button>
     <button data-tab="comidas"><span>🍽️</span>Comidas</button>
     <button data-tab="deportes"><span>⚽</span>Deportes</button>
-    <button data-tab="historial"><span>📈</span>Historial</button>
+    <button data-tab="historial"><span>📈</span>Semana</button>
   </nav>
 
+  <div id="timer" class="timer" hidden>
+    <span class="t-label">Descanso</span>
+    <span class="t-time">0:00</span>
+    <button data-t="-15">−15</button>
+    <button data-t="+15">+15</button>
+    <button data-t="x" aria-label="Cerrar">✕</button>
+  </div>
   <div id="toast" class="toast" hidden></div>
   <script src="app.js"></script>
 </body>

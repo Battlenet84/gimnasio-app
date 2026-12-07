@@ -4,5 +4,12 @@ App personal (PWA) para registrar rutina de gimnasio, pesos y repeticiones, comi
 
 - Funciona sin servidor: los datos se guardan en el celular (localStorage). Backup desde Ajustes.
 - Se instala en iPhone desde Safari: Compartir → Agregar a inicio.
-- La rutina vive en `routine.json` (días → ejercicios con `id`, `name`, `sets`, `reps`, `rest`, `notes` opcional y `weighted: false` para ejercicios sin peso). También se puede cargar otra rutina desde Ajustes.
+- La rutina por defecto está en `routine.json` (días → ejercicios en orden con `id`, `name`, `sets`, `reps`, `rest`, `notes` opcional, `weighted: false` para ejercicios sin peso e `increment` opcional en kg para la sugerencia de progresión).
 - Al cambiar archivos, subir la versión de `CACHE` en `sw.js` para que el celular tome la actualización.
+
+## Conexión con el entrenador
+
+"Enviar al entrenador" sube `datos.json` a un repo privado (por defecto `Battlenet84/gimnasio-datos`) usando un token fine-grained guardado solo en el celular. Desde ese repo la app lee:
+
+- `revision.md`: mensaje de la revisión semanal, se muestra en la pestaña Semana.
+- `rutina.json`: si existe y es válida, reemplaza la rutina del celular.

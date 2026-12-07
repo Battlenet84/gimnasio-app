@@ -111,3 +111,34 @@ svg.chart .grid { stroke: var(--line); stroke-width: 1; }
   background: #2a313b; color: var(--text); padding: 10px 16px; border-radius: 999px; font-size: 14px; z-index: 10;
 }
 .empty { text-align: center; color: var(--muted); padding: 24px 8px; }
+
+/* v2: sensaciones, sugerencias, temporizador, revisión */
+.order {
+  display: inline-grid; place-items: center; width: 24px; height: 24px; margin-right: 8px;
+  border-radius: 50%; background: #2a313b; font-size: 13px; vertical-align: 2px;
+}
+.target { font-weight: 700; color: var(--accent); white-space: nowrap; }
+.sug { font-size: 14px; border-radius: 10px; padding: 8px 10px; margin-bottom: 8px; }
+.sug.up { background: var(--accent-dim); color: var(--accent); }
+.sug.keep { background: #23272e; color: var(--muted); }
+.sug-inline { color: var(--accent); font-weight: 600; }
+.note { font-size: 14px; border-radius: 10px; padding: 8px 10px; background: #3a2a1c; color: #ffc39e; }
+.seg button { padding: 9px 0; }
+#feel-rpe { grid-auto-columns: minmax(0, 1fr); gap: 4px; }
+#feel-rpe button { font-size: 14px; padding: 9px 0; }
+.review { white-space: pre-wrap; background: #0f1216; border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
+.list-item > span:last-child { text-align: right; }
+.btn:disabled { opacity: .6; }
+.timer {
+  position: fixed; left: 10px; right: 10px; z-index: 6;
+  bottom: calc(70px + env(safe-area-inset-bottom));
+  display: flex; align-items: center; gap: 8px;
+  background: #1f3d2c; border: 1px solid var(--accent); border-radius: 14px; padding: 8px 10px;
+  max-width: 620px; margin: 0 auto;
+}
+.timer.over { background: var(--accent); }
+.timer.over .t-time, .timer.over .t-label { color: #062512; }
+.timer .t-label { font-size: 13px; color: var(--accent); }
+.timer .t-time { flex: 1; font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--text); }
+.timer button { background: #0f1216; color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; font-size: 15px; }
+.timer[hidden] { display: none; }
