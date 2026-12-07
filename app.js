@@ -6,7 +6,7 @@
 const KEY = 'gimnasio:data';
 const TOKEN_KEY = 'gimnasio:token';
 const DEFAULT_REPO = 'Battlenet84/gimnasio-datos';
-const empty = () => ({ version: 2, workouts: [], meals: [], sports: [], routine: null, repo: DEFAULT_REPO, lastSent: null, review: null });
+const empty = () => ({ version: 2, workouts: [], meals: [], sports: [], routine: null, repo: DEFAULT_REPO, lastSent: null, review: null, health: {}, watchSeen: [] });
 let data = load();
 let defaultRoutine = null;
 
@@ -24,6 +24,39 @@ const today = () => ymd(new Date());
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const num = v => { const n = parseFloat(String(v).replace(',', '.')); return isNaN(n) ? null : n; };
 const avg = a => a.length ? Math.round((a.reduce((t, x) => t + x, 0) / a.length) * 10) / 10 : null;
+// ---------- Apple Salud (vía Atajo de iOS que sube salud/AAAA-MM-DD.json al repo privado) ----------
+// Los valores pueden venir como texto ("7,2 h", "62 ms"): se toma el primer número y se normalizan unidades.
+const firstNum = v => { const m = String(v ?? '').replace(',', '.').match(/-?\d+(\.\d+)?/); return m ? parseFloat(m[0]) : null; };
+function toMinutes(v) {
+  let n = firstNum(v); if (n == null) return null;
+  if (/h/i.test(String(v)) && !/min/i.test(String(v))) n *= 60;   // "7.2 h"
+  else if (n > 1440) n /= 60;                                     // segundos
+  else if (n > 0 && n < 24 && !/min/i.test(String(v))) n *= 60;   // horas sin unidad
+  return Math.round(n);
+}
+const fmtHM = m => m == null ? '–' : `${Math.floor(m / 60)} h ${pad(m % 60)}`;
+function healthFor(date) {
+  const h = (data.health || {})[date];
+  if (!h) return null;
+  return { sleep: toMinutes(h.sueno ?? h.sueno_min), hrv: firstNum(h.vfc ?? h.vfc_ms), rhr: firstNum(h.fc_reposo) };
+}
+const SPORT_MAP = [[/soccer|f[uú]tbol|football/i, 'Fútbol'], [/tennis|tenis/i, 'Tenis']];
+function importWatchWorkouts() {
+  data.watchSeen = data.watchSeen || [];
+  let added = 0;
+  Object.values(data.health || {}).forEach(h => (h.entrenos || []).forEach(w => {
+    const sport = (SPORT_MAP.find(([re]) => re.test(String(w.tipo))) || [])[1];
+    const id = String(w.inicio || '');
+    const minutes = toMinutes(w.duracion ?? w.min);
+    if (!sport || !id || !minutes || data.watchSeen.includes(id)) return;
+    const d = new Date(id); const date = isNaN(d) ? String(id).slice(0, 10) : ymd(d);
+    data.watchSeen.push(id);
+    data.sports.push({ id: uid(), date, sport, minutes, intensity: null, notes: '⌚ Apple Watch', source: 'watch' });
+    added++;
+  }));
+  return added;
+}
+
 const DIAS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
 function fmtDate(s) {
   if (s === today()) return 'Hoy';
@@ -182,7 +215,9 @@ function renderHoy() {
     `<button class="chip ${d.id === ui.dayId ? 'active' : ''}" data-day="${esc(d.id)}">${esc(d.name)}</button>`).join('')}</div>`;
   html += `<div class="row between" style="margin-bottom:12px"><span class="muted">${esc(r.name)}</span>
     <input type="date" id="date" value="${ui.date}" max="${today()}" style="width:auto;padding:6px 8px;font-size:14px"></div>`;
+  const hw = healthFor(ui.date);
   html += `<div class="card stack"><h2>Antes de empezar</h2>
+    ${hw ? `<div class="watch">⌚ Sueño ${fmtHM(hw.sleep)}${hw.hrv ? ` · VFC ${hw.hrv} ms` : ''}${hw.rhr ? ` · FC reposo ${hw.rhr}` : ''}</div>` : ''}
     <div><label>¿Cómo dormiste? (1 mal · 5 muy bien)</label>${seg('feel-sleep', [1, 2, 3, 4, 5].map(i => [i, i]), feel.sleep)}</div>
     <div><label>¿Qué tan cansado venís? (1 fresco · 5 muerto)</label>${seg('feel-fatigue', [1, 2, 3, 4, 5].map(i => [i, i]), feel.fatigue)}</div>
     ${tired ? '<div class="note">Venís cansado: hoy no subas peso, repetí lo de la última vez y priorizá la técnica.</div>' : ''}
@@ -311,7 +346,7 @@ function renderDeportes() {
   </div>
   <div class="card"><h2>Últimas sesiones</h2>
     ${recent.length ? recent.map(s => `<div class="list-item"><div><h3>${esc(s.sport)} · ${s.minutes} min</h3>
-      <div class="muted">${fmtDate(s.date)} · intensidad ${s.intensity}/5${s.notes ? ' · ' + esc(s.notes) : ''}</div></div>
+      <div class="muted">${fmtDate(s.date)} · ${s.intensity ? `intensidad ${s.intensity}/5` : 'sin intensidad'}${s.notes ? ' · ' + esc(s.notes) : ''}</div></div>
       <button class="del" data-del="${s.id}" aria-label="Borrar">✕</button></div>`).join('')
       : '<div class="empty">Todavía no cargaste deportes.</div>'}
   </div>`;
@@ -359,6 +394,11 @@ function chart(points) {
     <text x="${P}" y="${H - 4}">${fmtDate(points[0].date)}</text><text x="${W - P}" y="${H - 4}" text-anchor="end">${fmtDate(points.at(-1).date)}</text>
   </svg>`;
 }
+function dates(from, to) {
+  const out = []; const [y, m, d] = from.split('-').map(Number); const dt = new Date(y, m - 1, d);
+  while (ymd(dt) <= to) { out.push(ymd(dt)); dt.setDate(dt.getDate() + 1); }
+  return out;
+}
 function weekSummary(from, to) {
   const inWeek = x => x.date >= from && x.date <= to;
   const ws = data.workouts.filter(w => inWeek(w) && doneSets(w));
@@ -372,7 +412,10 @@ function weekSummary(from, to) {
   return {
     workouts: ws, sports: sp, bySport, mealDays: new Set(ml.map(m => m.date)).size,
     sleep: avg(feels('sleep')), fatigue: avg(feels('fatigue')), rpe: avg(feels('rpe')),
-    protein: avg(Object.values(protDays)), notes: ws.filter(w => w.feel && w.feel.note).map(w => ({ date: w.date, note: w.feel.note }))
+    protein: avg(Object.values(protDays)),
+    hSleep: avg(dates(from, to).map(healthFor).filter(h => h && h.sleep).map(h => h.sleep)),
+    hHrv: avg(dates(from, to).map(healthFor).filter(h => h && h.hrv).map(h => h.hrv)),
+    hRhr: avg(dates(from, to).map(healthFor).filter(h => h && h.rhr).map(h => h.rhr)), notes: ws.filter(w => w.feel && w.feel.note).map(w => ({ date: w.date, note: w.feel.note }))
   };
 }
 function renderHistorial() {
@@ -414,6 +457,9 @@ function renderHistorial() {
     <div class="list-item"><span>Sueño promedio</span><span class="muted">${s.sleep ?? '–'} / 5</span></div>
     <div class="list-item"><span>Cansancio promedio</span><span class="muted">${s.fatigue ?? '–'} / 5</span></div>
     <div class="list-item"><span>Esfuerzo promedio</span><span class="muted">${s.rpe ?? '–'} / 10</span></div>
+    ${s.hSleep != null ? `<div class="list-item"><span>⌚ Sueño promedio</span><span class="muted">${fmtHM(Math.round(s.hSleep))}</span></div>` : ''}
+    ${s.hHrv != null ? `<div class="list-item"><span>⌚ VFC promedio</span><span class="muted">${s.hHrv} ms</span></div>` : ''}
+    ${s.hRhr != null ? `<div class="list-item"><span>⌚ FC en reposo</span><span class="muted">${s.hRhr} lpm</span></div>` : ''}
     <div class="list-item"><span>Proteína por día</span><span class="muted">${s.protein != null ? s.protein + ' g' : '–'}</span></div>
     ${s.notes.map(n => `<div class="list-item"><span class="muted">${fmtDate(n.date)}</span><span>${esc(n.note)}</span></div>`).join('')}
   </div>
@@ -471,7 +517,23 @@ async function pullFromCoach() {
       if (validRoutine(r) && JSON.stringify(r) !== JSON.stringify(data.routine)) { data.routine = r; ui.dayId = null; toast('Rutina actualizada por el entrenador'); }
     } catch {}
   }
+  await pullHealth().catch(() => {});
   save();
+}
+async function pullHealth() {
+  const res = await gh('salud');
+  if (!res.ok) return;
+  const files = (await res.json()).filter(f => /^\d{4}-\d{2}-\d{2}\.json$/.test(f.name)).sort((a, b) => b.name.localeCompare(a.name)).slice(0, 21);
+  data.health = data.health || {};
+  for (const f of files) {
+    const date = f.name.slice(0, 10);
+    // Se vuelve a leer el de hoy y ayer por si el Atajo corrió de nuevo.
+    if (data.health[date] && date < ymd(new Date(Date.now() - 864e5))) continue;
+    const r = await ghRead('salud/' + f.name).catch(() => null);
+    if (r) { try { data.health[date] = JSON.parse(r.text); } catch {} }
+  }
+  const n = importWatchWorkouts();
+  if (n) toast(`${n} partido${n > 1 ? 's' : ''} cargado${n > 1 ? 's' : ''} desde el Watch`);
 }
 async function sendToCoach() {
   if (!localStorage.getItem(TOKEN_KEY)) { toast('Primero configurá la conexión en Ajustes'); tab = 'ajustes'; render(); return; }
