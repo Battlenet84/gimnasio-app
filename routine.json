@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "name": "Rutina de ejemplo (se reemplaza por la del entrenador)",
+  "days": [
+    {
+      "id": "A",
+      "name": "Día A · Piernas potencia",
+      "exercises": [
+        { "id": "saltos-cajon", "name": "Saltos al cajón", "sets": 3, "reps": "5", "rest": 90, "weighted": false },
+        { "id": "sentadilla", "name": "Sentadilla", "sets": 4, "reps": "5-6", "rest": 150 },
+        { "id": "peso-muerto-rumano", "name": "Peso muerto rumano", "sets": 3, "reps": "8", "rest": 120 },
+        { "id": "zancadas", "name": "Zancadas caminando", "sets": 3, "reps": "8 por pierna", "rest": 90 },
+        { "id": "gemelos", "name": "Gemelos de pie", "sets": 3, "reps": "12", "rest": 60 }
+      ]
+    },
+    {
+      "id": "B",
+      "name": "Día B · Tren superior",
+      "exercises": [
+        { "id": "press-banca", "name": "Press de banca", "sets": 4, "reps": "6-8", "rest": 120 },
+        { "id": "remo", "name": "Remo con barra", "sets": 4, "reps": "8", "rest": 120 },
+        { "id": "press-militar", "name": "Press militar", "sets": 3, "reps": "8", "rest": 90 },
+        { "id": "dominadas", "name": "Dominadas o jalón", "sets": 3, "reps": "8-10", "rest": 90 },
+        { "id": "pallof", "name": "Press Pallof", "sets": 3, "reps": "10 por lado", "rest": 60 }
+      ]
+    },
+    {
+      "id": "C",
+      "name": "Día C · Cuerpo completo",
+      "exercises": [
+        { "id": "hip-thrust", "name": "Hip thrust", "sets": 4, "reps": "8", "rest": 120 },
+        { "id": "sentadilla-bulgara", "name": "Sentadilla búlgara", "sets": 3, "reps": "8 por pierna", "rest": 90 },
+        { "id": "nordicos", "name": "Curl nórdico", "sets": 3, "reps": "5", "rest": 90, "weighted": false },
+        { "id": "press-inclinado", "name": "Press inclinado con mancuernas", "sets": 3, "reps": "10", "rest": 90 },
+        { "id": "plancha", "name": "Plancha lateral", "sets": 3, "reps": "30 s", "rest": 45, "weighted": false }
+      ]
+    }
+  ]
+}
