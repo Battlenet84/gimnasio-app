@@ -61,6 +61,32 @@ function watchWorkouts() {
   }));
   return out.sort((a, b) => b.id.localeCompare(a.id));
 }
+// Partidos agendados en el Calendario (el atajo de Salud sube "agenda": [{titulo, inicio, fin}]).
+function agenda() {
+  const seen = new Set(), out = [];
+  Object.keys(data.health || {}).sort().reverse().forEach(k => (data.health[k].agenda || []).forEach(ev => {
+    const id = String(ev.inicio || '');
+    if (!id || seen.has(id)) return;
+    seen.add(id);
+    const d = new Date(id);
+    const title = String(ev.titulo || '');
+    out.push({ id, title, date: isNaN(d) ? id.slice(0, 10) : ymd(d), time: isNaN(d) ? '' : `${pad(d.getHours())}:${pad(d.getMinutes())}`,
+      sport: (SPORT_MAP.find(([re]) => re.test(title)) || [])[1] || (/partido/i.test(title) ? 'Fútbol' : 'Otro'),
+      hrAvg: firstNum(ev.fc_media) ? Math.round(firstNum(ev.fc_media)) : null, hrMax: firstNum(ev.fc_max) ? Math.round(firstNum(ev.fc_max)) : null });
+  }));
+  return out.sort((a, b) => a.id.localeCompare(b.id));
+}
+const addDays = (date, n) => { const [y, m, d] = date.split('-').map(Number); return ymd(new Date(y, m - 1, d + n)); };
+// Intensidad según frecuencia cardíaca media durante el evento (FC máx estimada 220 − 25 años = 195).
+const HR_MAX = 195;
+function hrZone(avg) {
+  if (!avg) return '';
+  const pct = avg / HR_MAX;
+  return pct < 0.6 ? 'suave' : pct < 0.7 ? 'moderada' : pct < 0.8 ? 'alta' : 'muy alta';
+}
+const hrText = e => e && e.hrAvg ? `❤️ media ${e.hrAvg} · máx ${e.hrMax ?? '?'} lpm · intensidad ${hrZone(e.hrAvg)}` : '';
+const eventFor = s => agenda().find(e => e.date === s.date && e.sport === s.sport && e.hrAvg);
+const eventsOn = date => agenda().filter(e => e.date === date);
 const linkedIds = () => new Set(data.sports.map(s => s.watchId).filter(Boolean));
 // Si cargás un deporte a mano o por atajo y ese día hay un solo entrenamiento del Watch sin etiquetar, se vinculan.
 function autoLink(entry) {
@@ -169,9 +195,11 @@ function suggestedDay() {
   const days = routine().days;
   if (!days.length) return null;
   const last = [...data.workouts].filter(w => doneSets(w)).sort((a, b) => b.date.localeCompare(a.date))[0];
-  if (!last) return days[0].id;
-  const i = days.findIndex(d => d.id === last.dayId);
-  return days[(i + 1) % days.length].id;
+  const next = last ? days[(days.findIndex(d => d.id === last.dayId) + 1) % days.length].id : days[0].id;
+  // Día de partido o el día antes: nada de piernas (A y C). Si toca uno de esos, se hace B.
+  const matchSoon = eventsOn(ui.date).length || eventsOn(addDays(ui.date, 1)).length;
+  if (matchSoon && next !== 'B' && days.some(d => d.id === 'B') && (!last || last.dayId !== 'B')) return 'B';
+  return next;
 }
 function currentWorkout(create) {
   let w = data.workouts.find(w => w.date === ui.date && w.dayId === ui.dayId);
@@ -232,9 +260,15 @@ function renderHoy() {
     <input type="date" id="date" value="${ui.date}" max="${today()}" style="width:auto;padding:6px 8px;font-size:14px"></div>`;
   const hw = healthFor(ui.date);
   html += `<div class="card stack"><h2>Antes de empezar</h2>
-    ${hw ? `<div class="watch">⌚ Sueño ${fmtHM(hw.sleep)}${hw.hrv ? ` · VFC ${hw.hrv} ms` : ''}${hw.rhr ? ` · FC reposo ${hw.rhr}` : ''}</div>` : ''}
+    ${hw ? `<div class="watch">⌚ ${[hw.sleep ? `Sueño ${fmtHM(hw.sleep)}` : '', hw.hrv ? `VFC ${hw.hrv} ms` : ''].filter(Boolean).join(' · ')}${hw.rhr ? ` · FC reposo ${hw.rhr}` : ''}</div>` : ''}
     <div><label>¿Cómo dormiste? (1 mal · 5 muy bien)</label>${seg('feel-sleep', [1, 2, 3, 4, 5].map(i => [i, i]), feel.sleep)}</div>
     <div><label>¿Qué tan cansado venís? (1 fresco · 5 muerto)</label>${seg('feel-fatigue', [1, 2, 3, 4, 5].map(i => [i, i]), feel.fatigue)}</div>
+    ${(() => {
+      const tom = eventsOn(addDays(ui.date, 1)), tod = eventsOn(ui.date);
+      if (tod.length) return `<div class="watch">📅 Hoy tenés ${esc(tod.map(e => e.title + (e.time ? ' ' + e.time : '')).join(', '))}. Si entrenás, que sea tren superior y liviano, nunca piernas antes del partido.</div>`;
+      if (tom.length) return `<div class="watch">📅 Mañana tenés ${esc(tom.map(e => e.title).join(', '))}. Hoy nada de piernas: hacé el Día B o descansá.</div>`;
+      return '';
+    })()}
     ${tired ? '<div class="note">Venís cansado: hoy no subas peso, repetí lo de la última vez y priorizá la técnica.</div>' : ''}
   </div>`;
 
@@ -277,7 +311,7 @@ function renderHoy() {
   </div>`;
   view.innerHTML = html;
 
-  view.querySelectorAll('[data-day]').forEach(b => b.addEventListener('click', () => { ui.dayId = b.dataset.day; render(); }));
+  view.querySelectorAll('[data-day]').forEach(b => b.addEventListener('click', () => { ui.dayId = b.dataset.day; ui.dayPicked = true; render(); }));
   bindDate();
   const setFeel = (k, v) => { const w = currentWorkout(true); w.feel[k] = v; save(); };
   bindSeg('feel-sleep', v => { setFeel('sleep', v && +v); render(); });
@@ -379,7 +413,8 @@ function renderDeportes() {
   <div class="card"><h2>Últimas sesiones</h2>
     ${recent.length ? recent.map(s => { const w = s.watchId && wmap[s.watchId]; return `<div class="list-item"><div><h3>${esc(s.sport)} · ${s.minutes} min</h3>
       <div class="muted">${fmtDate(s.date)} · ${s.intensity ? `intensidad ${s.intensity}/5` : 'sin intensidad'}${s.notes ? ' · ' + esc(s.notes) : ''}</div>
-      ${w ? `<div class="muted">⌚ ${esc(w.type)} · ${w.minutes ?? '?'} min</div>` : ''}</div>
+      ${w ? `<div class="muted">⌚ ${esc(w.type)} · ${w.minutes ?? '?'} min</div>` : ''}
+      ${eventFor(s) ? `<div class="muted">${esc(hrText(eventFor(s)))}</div>` : ''}</div>
       <button class="del" data-del="${s.id}" aria-label="Borrar">✕</button></div>`; }).join('')
       : '<div class="empty">Todavía no cargaste deportes.</div>'}
   </div>`;
@@ -503,6 +538,10 @@ function renderHistorial() {
     <div class="list-item"><span>Proteína por día</span><span class="muted">${s.protein != null ? s.protein + ' g' : '–'}</span></div>
     ${s.notes.map(n => `<div class="list-item"><span class="muted">${fmtDate(n.date)}</span><span>${esc(n.note)}</span></div>`).join('')}
   </div>
+  ${ui.weekOffset === 0 && agenda().filter(e => e.date >= today()).length ? `<div class="card"><h2>📅 Próximos</h2>
+    ${agenda().filter(e => e.date >= today()).slice(0, 8).map(e => `<div class="list-item"><span>${esc(e.title)}</span><span class="muted">${fmtDate(e.date)}${e.time ? ' · ' + e.time : ''}</span></div>`).join('')}</div>` : ''}
+  ${agenda().filter(e => e.date >= from && e.date <= to && e.date <= today() && e.hrAvg).length ? `<div class="card"><h2>❤️ Intensidad de los partidos</h2>
+    ${agenda().filter(e => e.date >= from && e.date <= to && e.date <= today() && e.hrAvg).map(e => `<div class="list-item"><div><h3>${esc(e.title)}</h3><div class="muted">${fmtDate(e.date)} · ${esc(hrText(e))}</div></div></div>`).join('')}</div>` : ''}
   ${ui.weekOffset === 0 && ups.length ? `<div class="card"><h2>Listos para subir</h2>
     ${ups.map(u => `<div class="list-item"><span>${esc(u.name)}</span><span class="sug-inline">${u.weight} kg</span></div>`).join('')}</div>` : ''}
   <div class="card stack">
@@ -720,7 +759,7 @@ let lastPull = 0;
 function maybePull() {
   if (!localStorage.getItem(TOKEN_KEY) || !navigator.onLine || Date.now() - lastPull < 60000) return;
   lastPull = Date.now();
-  pullFromCoach().then(() => { if (!document.activeElement || !/INPUT|TEXTAREA/.test(document.activeElement.tagName)) render(); }).catch(() => {});
+  pullFromCoach().then(() => { if (!ui.dayPicked && !data.workouts.some(w => w.date === ui.date)) ui.dayId = null; if (!document.activeElement || !/INPUT|TEXTAREA/.test(document.activeElement.tagName)) render(); }).catch(() => {});
 }
 maybePull();
 document.addEventListener('visibilitychange', () => { if (!document.hidden) maybePull(); });
