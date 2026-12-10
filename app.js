@@ -36,6 +36,16 @@ function toMinutes(v) {
   return Math.round(n);
 }
 const fmtHM = m => m == null ? '–' : `${Math.floor(m / 60)} h ${pad(m % 60)}`;
+// Hora de acostarse: se guarda por la mañana en que te despertás (data.bedtimes[AAAA-MM-DD] = "HH:MM").
+// Si es de 18 a 23:59 es la noche anterior; si es de 0 a 17:59, ese mismo día de madrugada.
+function bedtimeMs(date) {
+  const v = (data.bedtimes || {})[date];
+  if (!v) return null;
+  const [h, m] = v.split(':').map(Number);
+  const [y, mo, d] = date.split('-').map(Number);
+  return new Date(y, mo - 1, h >= 18 ? d - 1 : d, h, m).getTime();
+}
+const hm = ms => { const d = new Date(ms); return `${d.getHours()}:${pad(d.getMinutes())}`; };
 // Sueño a partir de las muestras sueltas (si el atajo las manda): se une el tiempo dormido
 // sin contar dos veces lo que se superpone (iPhone + Watch, etapas) y sin "En cama" ni "Despierto".
 function sleepFromSamples(list) {
@@ -51,15 +61,19 @@ function sleepFromSamples(list) {
   }
   let start = merged.length - 1;
   while (start > 0 && merged[start][0] - merged[start - 1][1] < 4 * 36e5) start--;
-  const total = merged.slice(Math.max(start, 0)).reduce((t, [a, b]) => t + (b - a), 0);
-  return total ? Math.round(total / 60000) : null;
+  const night = merged.slice(Math.max(start, 0));
+  const total = night.reduce((t, [a, b]) => t + (b - a), 0);
+  return total ? { minutes: Math.round(total / 60000), onset: night[0][0], wake: night[night.length - 1][1] } : null;
 }
 function healthFor(date) {
   const h = (data.health || {})[date];
   if (!h) return null;
   let hrv = firstNum(h.vfc ?? h.vfc_ms);
   if (hrv != null && hrv < 1) hrv = hrv * 1000;   // Atajos la da en segundos
-  return { sleep: Array.isArray(h.sueno_muestras) && h.sueno_muestras.length ? sleepFromSamples(h.sueno_muestras) : toMinutes(h.sueno ?? h.sueno_min), hrv: hrv != null ? Math.round(hrv) : null, rhr: firstNum(h.fc_reposo) };
+  const ss = Array.isArray(h.sueno_muestras) && h.sueno_muestras.length ? sleepFromSamples(h.sueno_muestras) : null;
+  const bed = bedtimeMs(date);
+  const latency = ss && bed != null && ss.onset > bed ? Math.round((ss.onset - bed) / 60000) : null;
+  return { sleep: ss ? ss.minutes : toMinutes(h.sueno ?? h.sueno_min), onset: ss ? ss.onset : null, latency: latency != null && latency < 300 ? latency : null, hrv: hrv != null ? Math.round(hrv) : null, rhr: firstNum(h.fc_reposo) };
 }
 const SPORT_MAP = [[/soccer|f[uú]tbol|f[uú]t ?\d|fulbo|football/i, 'Fútbol'], [/tennis|tenis/i, 'Tenis']];
 // Entrenamientos del Watch (de los archivos de salud), sin duplicados.
@@ -316,7 +330,9 @@ function renderHoy() {
     <input type="date" id="date" value="${ui.date}" max="${today()}" style="width:auto;padding:6px 8px;font-size:14px"></div>`;
   const hw = healthFor(ui.date);
   html += `<div class="card stack"><h2>Antes de empezar</h2>
-    ${hw ? `<div class="watch">⌚ ${[hw.sleep ? `Sueño ${fmtHM(hw.sleep)}` : '', hw.hrv ? `VFC ${hw.hrv} ms` : ''].filter(Boolean).join(' · ')}${hw.rhr ? ` · FC reposo ${hw.rhr}` : ''}</div>` : ''}
+    ${hw ? `<div class="watch">⌚ ${[hw.sleep ? `Sueño ${fmtHM(hw.sleep)}` : '', hw.hrv ? `VFC ${hw.hrv} ms` : ''].filter(Boolean).join(' · ')}${hw.rhr ? ` · FC reposo ${hw.rhr}` : ''}
+      ${hw.onset ? `<br>Te dormiste ${hm(hw.onset)}${hw.latency != null ? `: tardaste ${hw.latency} min en dormirte` : ''}` : ''}</div>` : ''}
+    <div><label>¿A qué hora apagaste todo y te acostaste anoche?</label><input type="time" id="bedtime" value="${esc((data.bedtimes || {})[ui.date] || '')}"></div>
     <div><label>¿Cómo dormiste? (1 mal · 5 muy bien)</label>${seg('feel-sleep', [1, 2, 3, 4, 5].map(i => [i, i]), feel.sleep)}</div>
     <div><label>¿Qué tan cansado venís? (1 fresco · 5 muerto)</label>${seg('feel-fatigue', [1, 2, 3, 4, 5].map(i => [i, i]), feel.fatigue)}</div>
     ${(() => {
@@ -370,6 +386,11 @@ function renderHoy() {
   view.querySelectorAll('[data-day]').forEach(b => b.addEventListener('click', () => { ui.dayId = b.dataset.day; ui.dayPicked = true; render(); }));
   bindDate();
   const setFeel = (k, v) => { const w = currentWorkout(true); w.feel[k] = v; save(); };
+  document.getElementById('bedtime').addEventListener('change', e => {
+    data.bedtimes = data.bedtimes || {};
+    if (e.target.value) data.bedtimes[ui.date] = e.target.value; else delete data.bedtimes[ui.date];
+    save(); render();
+  });
   bindSeg('feel-sleep', v => { setFeel('sleep', v && +v); render(); });
   bindSeg('feel-fatigue', v => { setFeel('fatigue', v && +v); render(); });
   bindSeg('feel-rpe', v => setFeel('rpe', v && +v));
@@ -556,6 +577,7 @@ function weekSummary(from, to) {
     workouts: ws, sports: sp, bySport, mealDays: new Set(ml.map(m => m.date)).size,
     sleep: avg(feels('sleep')), fatigue: avg(feels('fatigue')), rpe: avg(feels('rpe')),
     protein: avg(Object.values(protDays)),
+    hLat: avg(dates(from, to).map(healthFor).filter(h => h && h.latency != null).map(h => h.latency)),
     hSleep: avg(dates(from, to).map(healthFor).filter(h => h && h.sleep).map(h => h.sleep)),
     hHrv: avg(dates(from, to).map(healthFor).filter(h => h && h.hrv).map(h => h.hrv)),
     hRhr: avg(dates(from, to).map(healthFor).filter(h => h && h.rhr).map(h => h.rhr)), notes: ws.filter(w => w.feel && w.feel.note).map(w => ({ date: w.date, note: w.feel.note }))
@@ -601,6 +623,7 @@ function renderHistorial() {
     <div class="list-item"><span>Cansancio promedio</span><span class="muted">${s.fatigue ?? '–'} / 5</span></div>
     <div class="list-item"><span>Esfuerzo promedio</span><span class="muted">${s.rpe ?? '–'} / 10</span></div>
     ${s.hSleep != null ? `<div class="list-item"><span>⌚ Sueño promedio</span><span class="muted">${fmtHM(Math.round(s.hSleep))}</span></div>` : ''}
+    ${s.hLat != null ? `<div class="list-item"><span>Tiempo en dormirte</span><span class="muted">${Math.round(s.hLat)} min</span></div>` : ''}
     ${s.hHrv != null ? `<div class="list-item"><span>⌚ VFC promedio</span><span class="muted">${s.hHrv} ms</span></div>` : ''}
     ${s.hRhr != null ? `<div class="list-item"><span>⌚ FC en reposo</span><span class="muted">${s.hRhr} lpm</span></div>` : ''}
     <div class="list-item"><span>Proteína por día</span><span class="muted">${s.protein != null ? s.protein + ' g' : '–'}</span></div>
@@ -689,6 +712,22 @@ async function pullHealth() {
 const NUM_WORDS = { un: 1, una: 1, uno: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5 };
 function parseQuick(text, date, fileName) {
   const t = text.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+  // "me acosté" (sin hora: vale la hora en que lo anotaste), o con hora: "me acosté 0:45", "apagué todo 23:30".
+  if (/acost|acuest|apague|a dormir|a la cama|buenas noches/.test(t)) {
+    const fm = fileName.match(/-(\d{2})(\d{2})\d{2}\.json$/);
+    const m = t.match(/(\d{1,2})(?:[:.h](\d{2})| y (media|cuarto))?/);
+    let h, min;
+    if (m) {
+      h = +m[1]; min = m[2] ? +m[2] : m[3] === 'media' ? 30 : m[3] === 'cuarto' ? 15 : 0;
+      if (h === 12) h = 0; else if (h >= 6 && h < 12) h += 12;   // "11" de noche = 23
+    } else if (fm) { h = +fm[1]; min = +fm[2]; }
+    if (h != null) {
+      // Se guarda en el día en que te despertás: si te acostás de 18 a 23:59, es el día siguiente.
+      const logged = fm ? +fm[1] : NaN;
+      const morning = (!isNaN(logged) && logged >= 18) || (!m && h >= 18) ? addDays(date, 1) : date;
+      return { tipo: 'acostarse', fecha: morning, hora: `${pad(h)}:${pad(min)}` };
+    }
+  }
   const sport = /tenis/.test(t) ? 'Tenis' : /futbol|partido|fulbo/.test(t) ? 'Fútbol' : /gimnasio|gym|corr(i|er)|nado|nadar|bici/.test(t) ? 'Otro' : null;
   if (sport) {
     let min = null, m;
@@ -721,7 +760,9 @@ async function pullEntries() {
     const date = /^\d{4}-\d{2}-\d{2}/.test(String(e.fecha)) ? String(e.fecha).slice(0, 10) : f.name.slice(0, 10);
     if (String(e.tipo || '').toLowerCase() === 'texto') e = parseQuick(String(e.texto || ''), date, f.name);
     const tipo = String(e.tipo || '').toLowerCase();
-    if (tipo === 'comida') {
+    if (tipo === 'acostarse') {
+      data.bedtimes = data.bedtimes || {}; data.bedtimes[e.fecha] = e.hora;
+    } else if (tipo === 'comida') {
       data.meals.push({ id: uid(), date, type: MEALS.find(m => m.toLowerCase() === String(e.comida || '').toLowerCase()) || 'Colación', text: String(e.texto || ''), protein: firstNum(e.proteina), source: 'atajo' });
     } else {
       const entry = { id: uid(), date, sport: String(e.deporte || 'Otro'), minutes: toMinutes(`${e.minutos} min`) || 0, intensity: firstNum(e.intensidad), notes: String(e.nota || ''), source: 'atajo' };
