@@ -69,7 +69,9 @@ function agenda() {
     const title = String(ev.titulo || '');
     // El atajo puede mandar todos los eventos del período: solo se usan los deportivos.
     if (!SPORT_EVENT.test(title)) return;
-    const start = String(ev.inicio || '');
+    // "2026-12-10T21:00:00-0300" (formato con Z de Atajos) → "-03:00", que Safari entiende.
+    const iso = v => String(v || '').trim().replace(/([+-]\d{2})(\d{2})$/, '$1:$2');
+    const start = iso(ev.inicio);
     const id = start + '|' + title;
     if (!start || seen.has(id)) return;
     seen.add(id);
@@ -78,7 +80,7 @@ function agenda() {
     out.push({ id, start, title, hasTime,
       date: !hasTime || isNaN(d) ? start.slice(0, 10) : ymd(d), time: hasTime && !isNaN(d) ? `${pad(d.getHours())}:${pad(d.getMinutes())}` : '',
       sport: (SPORT_MAP.find(([re]) => re.test(title)) || [])[1] || (/partido/i.test(title) ? 'Fútbol' : 'Otro'),
-      end: String(ev.fin || ''),
+      end: iso(ev.fin),
       hrAvg: firstNum(ev.fc_media) ? Math.round(firstNum(ev.fc_media)) : null, hrMax: firstNum(ev.fc_max) ? Math.round(firstNum(ev.fc_max)) : null });
   }));
   return out.sort((a, b) => a.start.localeCompare(b.start));
