@@ -101,7 +101,13 @@ function importCalendarSports() {
     const start = new Date(e.start), end = new Date(e.end);
     // Si se cargó antes de tener la frecuencia cardíaca, se completa cuando llega.
     const prev = data.sports.find(s => s.eventId === e.id);
-    if (prev && prev.intensity == null && e.hrAvg) prev.intensity = hrLevel(e.hrAvg);
+    if (prev) {
+      // Si corriste el horario en el calendario o llegó la FC después, se actualiza. Lo que pusiste vos a mano no se toca.
+      const st = new Date(e.start), en = new Date(e.end);
+      const m = e.hasTime && /T\d/.test(e.end) && !isNaN(en) ? Math.round((en - st) / 60000) : 0;
+      if (m > 0 && prev.autoMinutes !== false) prev.minutes = m;
+      if (e.hrAvg && (prev.intensity == null || prev.autoIntensity)) { prev.intensity = hrLevel(e.hrAvg); prev.autoIntensity = true; }
+    }
     // Sin hora (solo fecha): se carga al día siguiente, con duración estimada de 60 min.
     const endsTimed = /T\d/.test(e.end) && !isNaN(end);
     const ended = e.hasTime ? (endsTimed ? end.getTime() : start.getTime() + 36e5) <= now : e.date < today();
@@ -110,7 +116,7 @@ function importCalendarSports() {
     if (data.sports.some(s => s.eventId === e.id || (s.date === e.date && s.sport === e.sport))) return;
     const mins = e.hasTime && endsTimed ? Math.round((end - start) / 60000) : 0;
     const minutes = mins > 0 ? mins : 60;
-    const entry = { id: uid(), date: e.date, sport: e.sport, minutes, intensity: e.hrAvg ? hrLevel(e.hrAvg) : null, notes: '📅 ' + e.title, source: 'calendario', eventId: e.id };
+    const entry = { id: uid(), date: e.date, sport: e.sport, minutes, intensity: e.hrAvg ? hrLevel(e.hrAvg) : null, autoIntensity: !!e.hrAvg, notes: '📅 ' + e.title, source: 'calendario', eventId: e.id };
     autoLink(entry); data.sports.push(entry);
   });
 }
@@ -464,7 +470,7 @@ function renderDeportes() {
   view.querySelectorAll('#spInt button').forEach(b => b.addEventListener('click', () => { document.getElementById('spIntLabel').textContent = INTENSITY[b.dataset.v]; }));
   view.querySelectorAll('[data-setint]').forEach(b => b.addEventListener('click', () => {
     const s = data.sports.find(x => x.id === b.dataset.setint); if (!s) return;
-    s.intensity = +b.dataset.v; save(); toast(`Intensidad ${b.dataset.v}: ${INTENSITY[b.dataset.v].toLowerCase()}`); render();
+    s.intensity = +b.dataset.v; s.autoIntensity = false; save(); toast(`Intensidad ${b.dataset.v}: ${INTENSITY[b.dataset.v].toLowerCase()}`); render();
   }));
   view.querySelectorAll('[data-label]').forEach(b => b.addEventListener('click', () => {
     ui.labeling = b.dataset.label; const w = wmap[ui.labeling]; if (w && w.guess) ui.sport = w.guess;
@@ -645,14 +651,16 @@ async function pullFromCoach() {
 async function pullHealth() {
   const res = await gh('salud');
   if (!res.ok) return;
-  const files = (await res.json()).filter(f => /^\d{4}-\d{2}-\d{2}\.json$/.test(f.name)).sort((a, b) => b.name.localeCompare(a.name)).slice(0, 21);
+  // Un archivo por corrida (AAAA-MM-DD-HHmmss.json, o AAAA-MM-DD.json): por día vale el más nuevo.
+  const latest = {};
+  (await res.json()).filter(f => /^\d{4}-\d{2}-\d{2}(-\d{6})?\.json$/.test(f.name))
+    .forEach(f => { const d = f.name.slice(0, 10); if (!latest[d] || f.name.replace('.json', '') > latest[d].replace('.json', '')) latest[d] = f.name; });
   data.health = data.health || {};
-  for (const f of files) {
-    const date = f.name.slice(0, 10);
-    // Se vuelve a leer el de hoy y ayer por si el Atajo corrió de nuevo.
-    if (data.health[date] && date < ymd(new Date(Date.now() - 864e5))) continue;
-    const r = await ghRead('salud/' + f.name).catch(() => null);
-    if (r) { try { data.health[date] = JSON.parse(r.text); } catch {} }
+  data.healthFile = data.healthFile || {};
+  for (const date of Object.keys(latest).sort().reverse().slice(0, 21)) {
+    if (data.healthFile[date] === latest[date] && data.health[date]) continue;
+    const r = await ghRead('salud/' + latest[date]).catch(() => null);
+    if (r) { try { data.health[date] = JSON.parse(r.text); data.healthFile[date] = latest[date]; } catch {} }
   }
   importCalendarSports();
   data.sports.forEach(autoLink);
