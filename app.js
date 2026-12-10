@@ -62,6 +62,7 @@ function watchWorkouts() {
   return out.sort((a, b) => b.id.localeCompare(a.id));
 }
 // Partidos agendados en el Calendario (el atajo de Salud sube "agenda": [{titulo, inicio, fin}]).
+const SPORT_EVENT = /f[uú]t|fulbo|tenis|partido|p[aá]del/i;
 function agenda() {
   const seen = new Set(), out = [];
   Object.keys(data.health || {}).sort().reverse().forEach(k => (data.health[k].agenda || []).forEach(ev => {
@@ -70,6 +71,8 @@ function agenda() {
     seen.add(id);
     const d = new Date(id);
     const title = String(ev.titulo || '');
+    // El atajo puede mandar todos los eventos del período: solo se usan los deportivos.
+    if (!SPORT_EVENT.test(title)) return;
     out.push({ id, title, date: isNaN(d) ? id.slice(0, 10) : ymd(d), time: isNaN(d) ? '' : `${pad(d.getHours())}:${pad(d.getMinutes())}`,
       sport: (SPORT_MAP.find(([re]) => re.test(title)) || [])[1] || (/partido/i.test(title) ? 'Fútbol' : 'Otro'),
       end: String(ev.fin || ''),
@@ -93,6 +96,9 @@ function importCalendarSports() {
   const now = Date.now();
   agenda().forEach(e => {
     const end = new Date(e.end), start = new Date(e.id);
+    // Si se cargó antes de tener la frecuencia cardíaca, se completa cuando llega.
+    const prev = data.sports.find(s => s.eventId === e.id);
+    if (prev && prev.intensity == null && e.hrAvg) prev.intensity = hrLevel(e.hrAvg);
     if (data.eventSeen.includes(e.id) || isNaN(start) || (isNaN(end) ? start.getTime() + 36e5 : end.getTime()) > now) return;
     data.eventSeen.push(e.id);
     if (data.sports.some(s => s.eventId === e.id || (s.date === e.date && s.sport === e.sport))) return;
