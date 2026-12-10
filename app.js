@@ -43,11 +43,15 @@ function sleepFromSamples(list) {
   const iv = list.filter(m => !/cama|bed|despiert|awake/i.test(String(m.valor || '')))
     .map(m => [new Date(iso(m.inicio)).getTime(), new Date(iso(m.fin)).getTime()])
     .filter(([a, b]) => !isNaN(a) && !isNaN(b) && b > a).sort((x, y) => x[0] - y[0]);
-  let total = 0, cur = null;
+  // Atajos puede traer más de una noche: se toma solo la última (corte si hay más de 4 h sin dormir).
+  const merged = [];
   for (const [a, b] of iv) {
-    if (!cur || a > cur[1]) { if (cur) total += cur[1] - cur[0]; cur = [a, b]; } else cur[1] = Math.max(cur[1], b);
+    const last = merged[merged.length - 1];
+    if (!last || a > last[1]) merged.push([a, b]); else last[1] = Math.max(last[1], b);
   }
-  if (cur) total += cur[1] - cur[0];
+  let start = merged.length - 1;
+  while (start > 0 && merged[start][0] - merged[start - 1][1] < 4 * 36e5) start--;
+  const total = merged.slice(Math.max(start, 0)).reduce((t, [a, b]) => t + (b - a), 0);
   return total ? Math.round(total / 60000) : null;
 }
 function healthFor(date) {
