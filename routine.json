@@ -1,5 +1,5 @@
 {
-  "version": 2,
+  "version": 3,
   "name": "Fuerza y potencia para fútbol y tenis · 3 días",
   "days": [
     {
@@ -13,7 +13,11 @@
           "reps": "4",
           "rest": 90,
           "weighted": false,
-          "notes": "Antes: 5 min de cinta o bici y movilidad. Saltá lo más lejos posible, caé suave y frenado. Descansá bien: es calidad, no cansancio."
+          "notes": "Antes: 5 min de cinta o bici y movilidad. Saltá lo más lejos posible, caé suave y frenado. Descansá bien: es calidad, no cansancio.",
+          "images": [
+            "img/ej/salto-largo-0.jpg",
+            "img/ej/salto-largo-1.jpg"
+          ]
         },
         {
           "id": "swing-kb",
@@ -22,7 +26,12 @@
           "reps": "10",
           "rest": 90,
           "notes": "Empujá con la cadera, no con los brazos. Rápido y explosivo.",
-          "increment": 4
+          "increment": 4,
+          "images": [
+            "img/ej/swing-kb-0.jpg",
+            "img/ej/swing-kb-1.jpg"
+          ],
+          "start": 8
         },
         {
           "id": "sentadilla-bulgara",
@@ -31,7 +40,12 @@
           "reps": "6-8 por pierna",
           "rest": 120,
           "increment": 2,
-          "notes": "Pie de atrás sobre el banco. Kg = cada mancuerna."
+          "notes": "Pie de atrás sobre el banco. Kg = cada mancuerna.",
+          "images": [
+            "img/ej/sentadilla-bulgara-0.jpg",
+            "img/ej/sentadilla-bulgara-1.jpg"
+          ],
+          "start": 4
         },
         {
           "id": "peso-muerto-rumano",
@@ -39,7 +53,12 @@
           "sets": 3,
           "reps": "8",
           "rest": 120,
-          "notes": "Espalda recta, bajá hasta sentir el isquio estirado. Kg = total (barra + discos)."
+          "notes": "Espalda recta, bajá hasta sentir el isquio estirado. Kg = total (barra + discos).",
+          "images": [
+            "img/ej/peso-muerto-rumano-0.jpg",
+            "img/ej/peso-muerto-rumano-1.jpg"
+          ],
+          "start": 20
         },
         {
           "id": "extension-cuadriceps",
@@ -47,7 +66,12 @@
           "sets": 3,
           "reps": "10-12",
           "rest": 60,
-          "increment": 5
+          "increment": 5,
+          "images": [
+            "img/ej/extension-cuadriceps-0.jpg",
+            "img/ej/extension-cuadriceps-1.jpg"
+          ],
+          "start": 15
         },
         {
           "id": "gemelos-una-pierna",
@@ -55,7 +79,12 @@
           "sets": 3,
           "reps": "12 por pierna",
           "rest": 60,
-          "increment": 2
+          "increment": 2,
+          "images": [
+            "img/ej/gemelos-una-pierna-0.jpg",
+            "img/ej/gemelos-una-pierna-1.jpg"
+          ],
+          "start": 6
         },
         {
           "id": "copenhague",
@@ -79,7 +108,11 @@
           "reps": "5",
           "rest": 90,
           "weighted": false,
-          "notes": "Antes: 5 min de cinta o bici y movilidad de hombros. Empujá fuerte para despegar las manos."
+          "notes": "Antes: 5 min de cinta o bici y movilidad de hombros. Empujá fuerte para despegar las manos.",
+          "images": [
+            "img/ej/flexiones-explosivas-0.jpg",
+            "img/ej/flexiones-explosivas-1.jpg"
+          ]
         },
         {
           "id": "press-pecho-maquina",
@@ -87,7 +120,12 @@
           "sets": 4,
           "reps": "6-8",
           "rest": 120,
-          "increment": 5
+          "increment": 5,
+          "images": [
+            "img/ej/press-pecho-maquina-0.jpg",
+            "img/ej/press-pecho-maquina-1.jpg"
+          ],
+          "start": 20
         },
         {
           "id": "jalon-pecho",
@@ -96,7 +134,12 @@
           "reps": "8",
           "rest": 90,
           "increment": 5,
-          "notes": "Barra larga, agarre un poco más ancho que los hombros."
+          "notes": "Barra larga, agarre un poco más ancho que los hombros.",
+          "images": [
+            "img/ej/jalon-pecho-0.jpg",
+            "img/ej/jalon-pecho-1.jpg"
+          ],
+          "start": 25
         },
         {
           "id": "press-militar-mancuernas",
@@ -105,7 +148,12 @@
           "reps": "8-10",
           "rest": 90,
           "increment": 2,
-          "notes": "Kg = cada mancuerna."
+          "notes": "Kg = cada mancuerna.",
+          "images": [
+            "img/ej/press-militar-mancuernas-0.jpg",
+            "img/ej/press-militar-mancuernas-1.jpg"
+          ],
+          "start": 5
         },
         {
           "id": "remo-polea-baja",
@@ -113,7 +161,12 @@
           "sets": 3,
           "reps": "10",
           "rest": 90,
-          "increment": 5
+          "increment": 5,
+          "images": [
+            "img/ej/remo-polea-baja-0.jpg",
+            "img/ej/remo-polea-baja-1.jpg"
+          ],
+          "start": 20
         },
         {
           "id": "aperturas-banda",
@@ -122,7 +175,11 @@
           "reps": "15",
           "rest": 45,
           "weighted": false,
-          "notes": "Para los hombros y la postura. Importante para el tenis."
+          "notes": "Para los hombros y la postura. Importante para el tenis.",
+          "images": [
+            "img/ej/aperturas-banda-0.jpg",
+            "img/ej/aperturas-banda-1.jpg"
+          ]
         },
         {
           "id": "rueda-abdominal",
@@ -131,7 +188,11 @@
           "reps": "8",
           "rest": 60,
           "weighted": false,
-          "notes": "Desde rodillas. Sin arquear la espalda."
+          "notes": "Desde rodillas. Sin arquear la espalda.",
+          "images": [
+            "img/ej/rueda-abdominal-0.jpg",
+            "img/ej/rueda-abdominal-1.jpg"
+          ]
         }
       ]
     },
@@ -146,7 +207,11 @@
           "reps": "5 por lado",
           "rest": 90,
           "weighted": false,
-          "notes": "Antes: 5 min de cinta o bici y movilidad. Caé y frená 1 segundo en cada salto. Cambios de dirección para tenis y fútbol."
+          "notes": "Antes: 5 min de cinta o bici y movilidad. Caé y frená 1 segundo en cada salto. Cambios de dirección para tenis y fútbol.",
+          "images": [
+            "img/ej/saltos-laterales-0.jpg",
+            "img/ej/saltos-laterales-1.jpg"
+          ]
         },
         {
           "id": "hip-thrust",
@@ -154,7 +219,12 @@
           "sets": 4,
           "reps": "8",
           "rest": 120,
-          "notes": "Espalda apoyada en el banco, pausa 1 s arriba. Kg = total (barra + discos)."
+          "notes": "Espalda apoyada en el banco, pausa 1 s arriba. Kg = total (barra + discos).",
+          "images": [
+            "img/ej/hip-thrust-0.jpg",
+            "img/ej/hip-thrust-1.jpg"
+          ],
+          "start": 30
         },
         {
           "id": "sentadilla-goblet",
@@ -163,7 +233,12 @@
           "reps": "10",
           "rest": 90,
           "increment": 2,
-          "notes": "Con la mancuerna más pesada o una pesa rusa contra el pecho. Bajá profundo."
+          "notes": "Con la mancuerna más pesada o una pesa rusa contra el pecho. Bajá profundo.",
+          "images": [
+            "img/ej/sentadilla-goblet-0.jpg",
+            "img/ej/sentadilla-goblet-1.jpg"
+          ],
+          "start": 10
         },
         {
           "id": "curl-femoral",
@@ -171,7 +246,12 @@
           "sets": 3,
           "reps": "10",
           "rest": 60,
-          "increment": 5
+          "increment": 5,
+          "images": [
+            "img/ej/curl-femoral-0.jpg",
+            "img/ej/curl-femoral-1.jpg"
+          ],
+          "start": 10
         },
         {
           "id": "nordicos",
@@ -180,7 +260,11 @@
           "reps": "4",
           "rest": 90,
           "weighted": false,
-          "notes": "Talones trabados bajo el rodillo de la máquina de piernas. Bajá lo más lento que puedas. El mejor ejercicio para prevenir desgarros."
+          "notes": "Talones trabados bajo el rodillo de la máquina de piernas. Bajá lo más lento que puedas. El mejor ejercicio para prevenir desgarros.",
+          "images": [
+            "img/ej/nordicos-0.jpg",
+            "img/ej/nordicos-1.jpg"
+          ]
         },
         {
           "id": "remo-mancuerna",
@@ -189,7 +273,12 @@
           "reps": "10 por lado",
           "rest": 60,
           "increment": 2,
-          "notes": "Rodilla y mano apoyadas en el banco."
+          "notes": "Rodilla y mano apoyadas en el banco.",
+          "images": [
+            "img/ej/remo-mancuerna-0.jpg",
+            "img/ej/remo-mancuerna-1.jpg"
+          ],
+          "start": 8
         },
         {
           "id": "pallof",
@@ -198,7 +287,11 @@
           "reps": "10 por lado",
           "rest": 45,
           "weighted": false,
-          "notes": "Banda atada a la máquina a la altura del pecho. Que no te gire: es core antirrotación para el tenis."
+          "notes": "Banda atada a la máquina a la altura del pecho. Que no te gire: es core antirrotación para el tenis.",
+          "images": [
+            "img/ej/pallof-0.jpg",
+            "img/ej/pallof-1.jpg"
+          ]
         }
       ]
     }

@@ -195,7 +195,7 @@ const targetReps = reps => { const n = String(reps).match(/\d+/g); return n ? Ma
 function suggestion(ex, beforeDate) {
   if (ex.weighted === false) return null;
   const last = lastSession(ex.id, beforeDate);
-  if (!last) return null;
+  if (!last) return ex.start ? { type: 'start', weight: ex.start, text: `Para arrancar: ${ex.start} kg. Si te sobran más de 3 repeticiones, subí; si no llegás, bajá. Lo importante es la técnica.` } : null;
   const weights = last.sets.map(s => s.w).filter(w => w != null);
   if (!weights.length) return null;
   const lastW = Math.max(...weights);
@@ -248,12 +248,16 @@ function renderHoy() {
       <div class="ex-head"><h2><span class="order">${idx + 1}</span>${esc(ex.name)}</h2><span class="target">${ex.sets}×${esc(ex.reps)}</span></div>
       <div class="muted" style="margin-bottom:6px">Descanso ${ex.rest || 0}s${ex.notes ? ' · ' + esc(ex.notes) : ''}</div>
       <div class="prev">${esc(prevTxt)}</div>
-      ${sug && !tired ? `<div class="sug ${sug.type}">${sug.type === 'up' ? '⬆︎ ' : ''}${esc(sug.text)}</div>` : ''}
+      ${sug && (!tired || sug.type === 'start') ? `<div class="sug ${sug.type}">${sug.type === 'up' ? '⬆︎ ' : ''}${esc(sug.text)}</div>` : ''}
+      <details class="demo" ${prev ? '' : 'open'}><summary>Cómo se hace</summary>
+        ${(ex.images || []).length ? `<div class="demo-imgs">${ex.images.map((src, k) => `<figure><img src="${esc(src)}" loading="lazy" alt=""><figcaption>${k === 0 ? 'Inicio' : 'Final'}</figcaption></figure>`).join('')}</div>` : ''}
+        <a class="link" href="https://www.youtube.com/results?search_query=${encodeURIComponent(ex.name + ' técnica')}" target="_blank" rel="noopener">▶︎ Ver videos de técnica</a>
+      </details>
       <div class="set-labels"><span>#</span><span>${ex.weighted === false ? 'Lastre kg' : 'Kg'}</span><span>Reps</span><span></span></div>`;
     for (let i = 0; i < n; i++) {
       const s = sets[i] || {};
       const p = prev && (prev.sets[i] || prev.sets[prev.sets.length - 1]);
-      const wPh = sug && !tired ? sug.weight : (p && p.w != null ? p.w : (ex.weighted === false ? '—' : 'kg'));
+      const wPh = sug && (!tired || sug.type === 'start') ? sug.weight : (p && p.w != null ? p.w : (ex.weighted === false ? '—' : 'kg'));
       html += `<div class="set-row" data-i="${i}">
         <span class="n">${i + 1}</span>
         <input inputmode="decimal" data-f="w" value="${s.w ?? ''}" placeholder="${wPh}">

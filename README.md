@@ -15,3 +15,5 @@ App personal (PWA) para registrar rutina de gimnasio, pesos y repeticiones, comi
 - `rutina.json`: si existe y es válida, reemplaza la rutina del celular.
 - `salud/AAAA-MM-DD.json`: lo sube el atajo de Apple Salud (sueño, VFC, FC en reposo, entrenamientos del Watch). Los entrenamientos del Watch aparecen en Deportes para etiquetarlos.
 - `entradas/*.json`: lo suben los atajos de carga rápida (`{"tipo":"deporte","deporte","fecha","minutos","intensidad","nota"}` o `{"tipo":"comida","comida","fecha","texto","proteina"}`). La app los importa una sola vez.
+
+Imágenes de ejercicios: [Free Exercise DB](https://github.com/yuhonas/free-exercise-db) (dominio público, Unlicense). Cada ejercicio de `routine.json` puede tener `images` (inicio y final) y `start` (peso sugerido para la primera vez).
