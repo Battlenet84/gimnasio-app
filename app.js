@@ -36,12 +36,26 @@ function toMinutes(v) {
   return Math.round(n);
 }
 const fmtHM = m => m == null ? '–' : `${Math.floor(m / 60)} h ${pad(m % 60)}`;
+// Sueño a partir de las muestras sueltas (si el atajo las manda): se une el tiempo dormido
+// sin contar dos veces lo que se superpone (iPhone + Watch, etapas) y sin "En cama" ni "Despierto".
+function sleepFromSamples(list) {
+  const iso = v => String(v || '').trim().replace(/([+-]\d{2})(\d{2})$/, '$1:$2');
+  const iv = list.filter(m => !/cama|bed|despiert|awake/i.test(String(m.valor || '')))
+    .map(m => [new Date(iso(m.inicio)).getTime(), new Date(iso(m.fin)).getTime()])
+    .filter(([a, b]) => !isNaN(a) && !isNaN(b) && b > a).sort((x, y) => x[0] - y[0]);
+  let total = 0, cur = null;
+  for (const [a, b] of iv) {
+    if (!cur || a > cur[1]) { if (cur) total += cur[1] - cur[0]; cur = [a, b]; } else cur[1] = Math.max(cur[1], b);
+  }
+  if (cur) total += cur[1] - cur[0];
+  return total ? Math.round(total / 60000) : null;
+}
 function healthFor(date) {
   const h = (data.health || {})[date];
   if (!h) return null;
   let hrv = firstNum(h.vfc ?? h.vfc_ms);
   if (hrv != null && hrv < 1) hrv = hrv * 1000;   // Atajos la da en segundos
-  return { sleep: toMinutes(h.sueno ?? h.sueno_min), hrv: hrv != null ? Math.round(hrv) : null, rhr: firstNum(h.fc_reposo) };
+  return { sleep: Array.isArray(h.sueno_muestras) && h.sueno_muestras.length ? sleepFromSamples(h.sueno_muestras) : toMinutes(h.sueno ?? h.sueno_min), hrv: hrv != null ? Math.round(hrv) : null, rhr: firstNum(h.fc_reposo) };
 }
 const SPORT_MAP = [[/soccer|f[uú]tbol|f[uú]t ?\d|fulbo|football/i, 'Fútbol'], [/tennis|tenis/i, 'Tenis']];
 // Entrenamientos del Watch (de los archivos de salud), sin duplicados.
