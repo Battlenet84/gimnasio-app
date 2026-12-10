@@ -1,38 +1,205 @@
 {
-  "version": 1,
-  "name": "Rutina de ejemplo (se reemplaza por la del entrenador)",
+  "version": 2,
+  "name": "Fuerza y potencia para fútbol y tenis · 3 días",
   "days": [
     {
       "id": "A",
-      "name": "Día A · Piernas potencia",
+      "name": "Día A · Piernas y potencia",
       "exercises": [
-        { "id": "saltos-cajon", "name": "Saltos al cajón", "sets": 3, "reps": "5", "rest": 90, "weighted": false },
-        { "id": "sentadilla", "name": "Sentadilla", "sets": 4, "reps": "5-6", "rest": 150 },
-        { "id": "peso-muerto-rumano", "name": "Peso muerto rumano", "sets": 3, "reps": "8", "rest": 120 },
-        { "id": "zancadas", "name": "Zancadas caminando", "sets": 3, "reps": "8 por pierna", "rest": 90 },
-        { "id": "gemelos", "name": "Gemelos de pie", "sets": 3, "reps": "12", "rest": 60 }
+        {
+          "id": "salto-largo",
+          "name": "Salto largo a pies juntos",
+          "sets": 4,
+          "reps": "4",
+          "rest": 90,
+          "weighted": false,
+          "notes": "Antes: 5 min de cinta o bici y movilidad. Saltá lo más lejos posible, caé suave y frenado. Descansá bien: es calidad, no cansancio."
+        },
+        {
+          "id": "swing-kb",
+          "name": "Swing con pesa rusa",
+          "sets": 3,
+          "reps": "10",
+          "rest": 90,
+          "notes": "Empujá con la cadera, no con los brazos. Rápido y explosivo.",
+          "increment": 4
+        },
+        {
+          "id": "sentadilla-bulgara",
+          "name": "Sentadilla búlgara con mancuernas",
+          "sets": 4,
+          "reps": "6-8 por pierna",
+          "rest": 120,
+          "increment": 2,
+          "notes": "Pie de atrás sobre el banco. Kg = cada mancuerna."
+        },
+        {
+          "id": "peso-muerto-rumano",
+          "name": "Peso muerto rumano con barra",
+          "sets": 3,
+          "reps": "8",
+          "rest": 120,
+          "notes": "Espalda recta, bajá hasta sentir el isquio estirado. Kg = total (barra + discos)."
+        },
+        {
+          "id": "extension-cuadriceps",
+          "name": "Extensión de cuádriceps (máquina)",
+          "sets": 3,
+          "reps": "10-12",
+          "rest": 60,
+          "increment": 5
+        },
+        {
+          "id": "gemelos-una-pierna",
+          "name": "Gemelos a una pierna con mancuerna",
+          "sets": 3,
+          "reps": "12 por pierna",
+          "rest": 60,
+          "increment": 2
+        },
+        {
+          "id": "copenhague",
+          "name": "Plancha Copenhague (aductores)",
+          "sets": 3,
+          "reps": "20 s por lado",
+          "rest": 45,
+          "weighted": false,
+          "notes": "Pie de arriba sobre el banco. Previene lesiones de ingle, clave para el extremo."
+        }
       ]
     },
     {
       "id": "B",
       "name": "Día B · Tren superior",
       "exercises": [
-        { "id": "press-banca", "name": "Press de banca", "sets": 4, "reps": "6-8", "rest": 120 },
-        { "id": "remo", "name": "Remo con barra", "sets": 4, "reps": "8", "rest": 120 },
-        { "id": "press-militar", "name": "Press militar", "sets": 3, "reps": "8", "rest": 90 },
-        { "id": "dominadas", "name": "Dominadas o jalón", "sets": 3, "reps": "8-10", "rest": 90 },
-        { "id": "pallof", "name": "Press Pallof", "sets": 3, "reps": "10 por lado", "rest": 60 }
+        {
+          "id": "flexiones-explosivas",
+          "name": "Flexiones explosivas",
+          "sets": 3,
+          "reps": "5",
+          "rest": 90,
+          "weighted": false,
+          "notes": "Antes: 5 min de cinta o bici y movilidad de hombros. Empujá fuerte para despegar las manos."
+        },
+        {
+          "id": "press-pecho-maquina",
+          "name": "Press de pecho en máquina",
+          "sets": 4,
+          "reps": "6-8",
+          "rest": 120,
+          "increment": 5
+        },
+        {
+          "id": "jalon-pecho",
+          "name": "Jalón al pecho",
+          "sets": 4,
+          "reps": "8",
+          "rest": 90,
+          "increment": 5,
+          "notes": "Barra larga, agarre un poco más ancho que los hombros."
+        },
+        {
+          "id": "press-militar-mancuernas",
+          "name": "Press de hombros con mancuernas sentado",
+          "sets": 3,
+          "reps": "8-10",
+          "rest": 90,
+          "increment": 2,
+          "notes": "Kg = cada mancuerna."
+        },
+        {
+          "id": "remo-polea-baja",
+          "name": "Remo en polea baja",
+          "sets": 3,
+          "reps": "10",
+          "rest": 90,
+          "increment": 5
+        },
+        {
+          "id": "aperturas-banda",
+          "name": "Aperturas con banda (pull-apart)",
+          "sets": 3,
+          "reps": "15",
+          "rest": 45,
+          "weighted": false,
+          "notes": "Para los hombros y la postura. Importante para el tenis."
+        },
+        {
+          "id": "rueda-abdominal",
+          "name": "Rueda abdominal",
+          "sets": 3,
+          "reps": "8",
+          "rest": 60,
+          "weighted": false,
+          "notes": "Desde rodillas. Sin arquear la espalda."
+        }
       ]
     },
     {
       "id": "C",
-      "name": "Día C · Cuerpo completo",
+      "name": "Día C · Velocidad y cadena posterior",
       "exercises": [
-        { "id": "hip-thrust", "name": "Hip thrust", "sets": 4, "reps": "8", "rest": 120 },
-        { "id": "sentadilla-bulgara", "name": "Sentadilla búlgara", "sets": 3, "reps": "8 por pierna", "rest": 90 },
-        { "id": "nordicos", "name": "Curl nórdico", "sets": 3, "reps": "5", "rest": 90, "weighted": false },
-        { "id": "press-inclinado", "name": "Press inclinado con mancuernas", "sets": 3, "reps": "10", "rest": 90 },
-        { "id": "plancha", "name": "Plancha lateral", "sets": 3, "reps": "30 s", "rest": 45, "weighted": false }
+        {
+          "id": "saltos-laterales",
+          "name": "Saltos laterales a una pierna (patinador)",
+          "sets": 3,
+          "reps": "5 por lado",
+          "rest": 90,
+          "weighted": false,
+          "notes": "Antes: 5 min de cinta o bici y movilidad. Caé y frená 1 segundo en cada salto. Cambios de dirección para tenis y fútbol."
+        },
+        {
+          "id": "hip-thrust",
+          "name": "Hip thrust con barra",
+          "sets": 4,
+          "reps": "8",
+          "rest": 120,
+          "notes": "Espalda apoyada en el banco, pausa 1 s arriba. Kg = total (barra + discos)."
+        },
+        {
+          "id": "sentadilla-goblet",
+          "name": "Sentadilla goblet",
+          "sets": 3,
+          "reps": "10",
+          "rest": 90,
+          "increment": 2,
+          "notes": "Con la mancuerna más pesada o una pesa rusa contra el pecho. Bajá profundo."
+        },
+        {
+          "id": "curl-femoral",
+          "name": "Curl femoral en máquina",
+          "sets": 3,
+          "reps": "10",
+          "rest": 60,
+          "increment": 5
+        },
+        {
+          "id": "nordicos",
+          "name": "Curl nórdico",
+          "sets": 3,
+          "reps": "4",
+          "rest": 90,
+          "weighted": false,
+          "notes": "Talones trabados bajo el rodillo de la máquina de piernas. Bajá lo más lento que puedas. El mejor ejercicio para prevenir desgarros."
+        },
+        {
+          "id": "remo-mancuerna",
+          "name": "Remo con mancuerna a una mano",
+          "sets": 3,
+          "reps": "10 por lado",
+          "rest": 60,
+          "increment": 2,
+          "notes": "Rodilla y mano apoyadas en el banco."
+        },
+        {
+          "id": "pallof",
+          "name": "Press Pallof con banda",
+          "sets": 3,
+          "reps": "10 por lado",
+          "rest": 45,
+          "weighted": false,
+          "notes": "Banda atada a la máquina a la altura del pecho. Que no te gire: es core antirrotación para el tenis."
+        }
       ]
     }
   ]
