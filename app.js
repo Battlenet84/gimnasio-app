@@ -72,6 +72,7 @@ function agenda() {
     const title = String(ev.titulo || '');
     out.push({ id, title, date: isNaN(d) ? id.slice(0, 10) : ymd(d), time: isNaN(d) ? '' : `${pad(d.getHours())}:${pad(d.getMinutes())}`,
       sport: (SPORT_MAP.find(([re]) => re.test(title)) || [])[1] || (/partido/i.test(title) ? 'Fútbol' : 'Otro'),
+      end: String(ev.fin || ''),
       hrAvg: firstNum(ev.fc_media) ? Math.round(firstNum(ev.fc_media)) : null, hrMax: firstNum(ev.fc_max) ? Math.round(firstNum(ev.fc_max)) : null });
   }));
   return out.sort((a, b) => a.id.localeCompare(b.id));
@@ -84,8 +85,24 @@ function hrZone(avg) {
   const pct = avg / HR_MAX;
   return pct < 0.6 ? 'suave' : pct < 0.7 ? 'moderada' : pct < 0.8 ? 'alta' : 'muy alta';
 }
+const hrLevel = avg => { const pct = avg / HR_MAX; return pct < 0.6 ? 2 : pct < 0.7 ? 3 : pct < 0.8 ? 4 : 5; };
+// Cada partido agendado que ya terminó se carga solo en Deportes, con la duración del evento
+// y la intensidad sacada de la frecuencia cardíaca del Watch. Si lo borrás, no vuelve a aparecer.
+function importCalendarSports() {
+  data.eventSeen = data.eventSeen || [];
+  const now = Date.now();
+  agenda().forEach(e => {
+    const end = new Date(e.end), start = new Date(e.id);
+    if (data.eventSeen.includes(e.id) || isNaN(start) || (isNaN(end) ? start.getTime() + 36e5 : end.getTime()) > now) return;
+    data.eventSeen.push(e.id);
+    if (data.sports.some(s => s.eventId === e.id || (s.date === e.date && s.sport === e.sport))) return;
+    const minutes = isNaN(end) ? 60 : Math.round((end - start) / 60000);
+    const entry = { id: uid(), date: e.date, sport: e.sport, minutes, intensity: e.hrAvg ? hrLevel(e.hrAvg) : null, notes: '📅 ' + e.title, source: 'calendario', eventId: e.id };
+    autoLink(entry); data.sports.push(entry);
+  });
+}
 const hrText = e => e && e.hrAvg ? `❤️ media ${e.hrAvg} · máx ${e.hrMax ?? '?'} lpm · intensidad ${hrZone(e.hrAvg)}` : '';
-const eventFor = s => agenda().find(e => e.date === s.date && e.sport === s.sport && e.hrAvg);
+const eventFor = s => agenda().find(e => (s.eventId ? e.id === s.eventId : e.date === s.date && e.sport === s.sport) && e.hrAvg);
 const eventsOn = date => agenda().filter(e => e.date === date);
 const linkedIds = () => new Set(data.sports.map(s => s.watchId).filter(Boolean));
 // Si cargás un deporte a mano o por atajo y ese día hay un solo entrenamiento del Watch sin etiquetar, se vinculan.
@@ -612,6 +629,7 @@ async function pullHealth() {
     const r = await ghRead('salud/' + f.name).catch(() => null);
     if (r) { try { data.health[date] = JSON.parse(r.text); } catch {} }
   }
+  importCalendarSports();
   data.sports.forEach(autoLink);
 }
 // Atajo "Anotar": texto libre dictado ("fútbol 90 minutos intensidad 4", "almorcé milanesa con puré").
