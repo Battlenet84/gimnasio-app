@@ -43,7 +43,7 @@ function healthFor(date) {
   if (hrv != null && hrv < 1) hrv = hrv * 1000;   // Atajos la da en segundos
   return { sleep: toMinutes(h.sueno ?? h.sueno_min), hrv: hrv != null ? Math.round(hrv) : null, rhr: firstNum(h.fc_reposo) };
 }
-const SPORT_MAP = [[/soccer|f[uú]tbol|football/i, 'Fútbol'], [/tennis|tenis/i, 'Tenis']];
+const SPORT_MAP = [[/soccer|f[uú]tbol|f[uú]t ?\d|fulbo|football/i, 'Fútbol'], [/tennis|tenis/i, 'Tenis']];
 // Entrenamientos del Watch (de los archivos de salud), sin duplicados.
 function watchWorkouts() {
   const seen = new Set(), out = [];
@@ -410,6 +410,7 @@ function renderComidas() {
 
 // ---------- Deportes ----------
 const SPORTS = ['Fútbol', 'Tenis', 'Otro'];
+const INTENSITY = { 1: 'Muy suave', 2: 'Suave', 3: 'Moderada', 4: 'Dura', 5: 'Al máximo' };
 function renderDeportes() {
   const recent = [...data.sports].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 30);
   const linked = linkedIds();
@@ -417,7 +418,13 @@ function renderDeportes() {
   const pending = watchWorkouts().filter(w => !linked.has(w.id)).slice(0, 10);
   const lab = ui.labeling && wmap[ui.labeling];
   if (lab) ui.date = lab.date;
+  const noInt = data.sports.filter(s => s.intensity == null && s.date >= addDays(today(), -14)).sort((a, b) => b.date.localeCompare(a.date));
   view.innerHTML = `
+  ${noInt.length ? `<div class="card"><h2>¿Qué tan intenso fue?</h2>
+    <div class="muted">1 muy suave · 2 suave · 3 moderada · 4 dura · 5 al máximo</div>
+    ${noInt.map(s => `<div class="stack" style="margin-top:12px"><div><b>${esc(s.sport)} · ${s.minutes} min</b> <span class="muted">${fmtDate(s.date)}${s.notes ? ' · ' + esc(s.notes) : ''}</span></div>
+      <div class="seg">${[1, 2, 3, 4, 5].map(i => `<button data-setint="${s.id}" data-v="${i}">${i}</button>`).join('')}</div></div>`).join('')}
+  </div>` : ''}
   ${pending.length ? `<div class="card"><h2>⌚ Del Watch, sin etiquetar</h2>
     <div class="muted">Decime qué fue cada uno así el entrenador lo interpreta bien.</div>
     ${pending.map(w => `<div class="list-item"><div><h3>${esc(w.type)} · ${w.minutes ?? '?'} min</h3>
@@ -429,13 +436,13 @@ function renderDeportes() {
     ${lab ? `<div class="watch">⌚ Etiquetando: ${esc(lab.type)} de ${fmtDate(lab.date)} ${esc(lab.time)} · ${lab.minutes ?? '?'} min <button class="link" id="spCancel">cancelar</button></div>` : ''}
     <div class="seg" id="sport">${SPORTS.map(s => `<button class="${s === ui.sport ? 'active' : ''}" data-v="${s}">${s}</button>`).join('')}</div>
     <div><label>Duración (minutos)</label><input id="spMin" inputmode="numeric" placeholder="Ej: 90" value="${lab && lab.minutes ? lab.minutes : ''}"></div>
-    <div><label>Intensidad</label><div class="seg" id="spInt">${[1, 2, 3, 4, 5].map(i => `<button class="${i === ui.intensity ? 'active' : ''}" data-v="${i}">${i}</button>`).join('')}</div></div>
+    <div><label>Intensidad: <span id="spIntLabel">${INTENSITY[ui.intensity]}</span></label><div class="seg" id="spInt">${[1, 2, 3, 4, 5].map(i => `<button class="${i === ui.intensity ? 'active' : ''}" data-v="${i}">${i}</button>`).join('')}</div></div>
     <div><label>Notas (opcional)</label><input id="spNote" placeholder="Ej: partido 11, mucho sprint"></div>
     <button class="btn" id="spAdd">Guardar</button>
   </div>
   <div class="card"><h2>Últimas sesiones</h2>
     ${recent.length ? recent.map(s => { const w = s.watchId && wmap[s.watchId]; return `<div class="list-item"><div><h3>${esc(s.sport)} · ${s.minutes} min</h3>
-      <div class="muted">${fmtDate(s.date)} · ${s.intensity ? `intensidad ${s.intensity}/5` : 'sin intensidad'}${s.notes ? ' · ' + esc(s.notes) : ''}</div>
+      <div class="muted">${fmtDate(s.date)} · ${s.intensity ? `intensidad ${s.intensity}/5 (${INTENSITY[s.intensity].toLowerCase()})` : 'sin intensidad'}${s.notes ? ' · ' + esc(s.notes) : ''}</div>
       ${w ? `<div class="muted">⌚ ${esc(w.type)} · ${w.minutes ?? '?'} min</div>` : ''}
       ${eventFor(s) ? `<div class="muted">${esc(hrText(eventFor(s)))}</div>` : ''}</div>
       <button class="del" data-del="${s.id}" aria-label="Borrar">✕</button></div>`; }).join('')
@@ -447,6 +454,11 @@ function renderDeportes() {
     view.querySelectorAll(`#${id} button`).forEach(x => x.classList.toggle('active', x === b));
   }));
   seg('sport', 'sport', String); seg('spInt', 'intensity', Number);
+  view.querySelectorAll('#spInt button').forEach(b => b.addEventListener('click', () => { document.getElementById('spIntLabel').textContent = INTENSITY[b.dataset.v]; }));
+  view.querySelectorAll('[data-setint]').forEach(b => b.addEventListener('click', () => {
+    const s = data.sports.find(x => x.id === b.dataset.setint); if (!s) return;
+    s.intensity = +b.dataset.v; save(); toast(`Intensidad ${b.dataset.v}: ${INTENSITY[b.dataset.v].toLowerCase()}`); render();
+  }));
   view.querySelectorAll('[data-label]').forEach(b => b.addEventListener('click', () => {
     ui.labeling = b.dataset.label; const w = wmap[ui.labeling]; if (w && w.guess) ui.sport = w.guess;
     render(); document.getElementById('spForm').scrollIntoView({ behavior: 'smooth' });
