@@ -39,7 +39,9 @@ const fmtHM = m => m == null ? '–' : `${Math.floor(m / 60)} h ${pad(m % 60)}`;
 function healthFor(date) {
   const h = (data.health || {})[date];
   if (!h) return null;
-  return { sleep: toMinutes(h.sueno ?? h.sueno_min), hrv: firstNum(h.vfc ?? h.vfc_ms), rhr: firstNum(h.fc_reposo) };
+  let hrv = firstNum(h.vfc ?? h.vfc_ms);
+  if (hrv != null && hrv < 1) hrv = hrv * 1000;   // Atajos la da en segundos
+  return { sleep: toMinutes(h.sueno ?? h.sueno_min), hrv: hrv != null ? Math.round(hrv) : null, rhr: firstNum(h.fc_reposo) };
 }
 const SPORT_MAP = [[/soccer|f[uú]tbol|football/i, 'Fútbol'], [/tennis|tenis/i, 'Tenis']];
 // Entrenamientos del Watch (de los archivos de salud), sin duplicados.
