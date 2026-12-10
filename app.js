@@ -66,19 +66,22 @@ const SPORT_EVENT = /f[uú]t|fulbo|tenis|partido|p[aá]del/i;
 function agenda() {
   const seen = new Set(), out = [];
   Object.keys(data.health || {}).sort().reverse().forEach(k => (data.health[k].agenda || []).forEach(ev => {
-    const id = String(ev.inicio || '');
-    if (!id || seen.has(id)) return;
-    seen.add(id);
-    const d = new Date(id);
     const title = String(ev.titulo || '');
     // El atajo puede mandar todos los eventos del período: solo se usan los deportivos.
     if (!SPORT_EVENT.test(title)) return;
-    out.push({ id, title, date: isNaN(d) ? id.slice(0, 10) : ymd(d), time: isNaN(d) ? '' : `${pad(d.getHours())}:${pad(d.getMinutes())}`,
+    const start = String(ev.inicio || '');
+    const id = start + '|' + title;
+    if (!start || seen.has(id)) return;
+    seen.add(id);
+    const hasTime = /T\d/.test(start);
+    const d = new Date(start);
+    out.push({ id, start, title, hasTime,
+      date: !hasTime || isNaN(d) ? start.slice(0, 10) : ymd(d), time: hasTime && !isNaN(d) ? `${pad(d.getHours())}:${pad(d.getMinutes())}` : '',
       sport: (SPORT_MAP.find(([re]) => re.test(title)) || [])[1] || (/partido/i.test(title) ? 'Fútbol' : 'Otro'),
       end: String(ev.fin || ''),
       hrAvg: firstNum(ev.fc_media) ? Math.round(firstNum(ev.fc_media)) : null, hrMax: firstNum(ev.fc_max) ? Math.round(firstNum(ev.fc_max)) : null });
   }));
-  return out.sort((a, b) => a.id.localeCompare(b.id));
+  return out.sort((a, b) => a.start.localeCompare(b.start));
 }
 const addDays = (date, n) => { const [y, m, d] = date.split('-').map(Number); return ymd(new Date(y, m - 1, d + n)); };
 // Intensidad según frecuencia cardíaca media durante el evento (FC máx estimada 220 − 25 años = 195).
@@ -95,14 +98,18 @@ function importCalendarSports() {
   data.eventSeen = data.eventSeen || [];
   const now = Date.now();
   agenda().forEach(e => {
-    const end = new Date(e.end), start = new Date(e.id);
+    const start = new Date(e.start), end = new Date(e.end);
     // Si se cargó antes de tener la frecuencia cardíaca, se completa cuando llega.
     const prev = data.sports.find(s => s.eventId === e.id);
     if (prev && prev.intensity == null && e.hrAvg) prev.intensity = hrLevel(e.hrAvg);
-    if (data.eventSeen.includes(e.id) || isNaN(start) || (isNaN(end) ? start.getTime() + 36e5 : end.getTime()) > now) return;
+    // Sin hora (solo fecha): se carga al día siguiente, con duración estimada de 60 min.
+    const endsTimed = /T\d/.test(e.end) && !isNaN(end);
+    const ended = e.hasTime ? (endsTimed ? end.getTime() : start.getTime() + 36e5) <= now : e.date < today();
+    if (data.eventSeen.includes(e.id) || isNaN(start) || !ended) return;
     data.eventSeen.push(e.id);
     if (data.sports.some(s => s.eventId === e.id || (s.date === e.date && s.sport === e.sport))) return;
-    const minutes = isNaN(end) ? 60 : Math.round((end - start) / 60000);
+    const mins = e.hasTime && endsTimed ? Math.round((end - start) / 60000) : 0;
+    const minutes = mins > 0 ? mins : 60;
     const entry = { id: uid(), date: e.date, sport: e.sport, minutes, intensity: e.hrAvg ? hrLevel(e.hrAvg) : null, notes: '📅 ' + e.title, source: 'calendario', eventId: e.id };
     autoLink(entry); data.sports.push(entry);
   });
