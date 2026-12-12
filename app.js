@@ -380,7 +380,7 @@ function renderHoy() {
       : 'Primera vez: elegí un peso con el que hagas las repeticiones con buena técnica.';
     html += `<div class="card" data-ex="${esc(ex.id)}">
       <div class="ex-head"><h2><span class="order">${idx + 1}</span>${esc(ex.name)}</h2><span class="target">${ex.sets}×${esc(ex.reps)}</span></div>
-      <div class="muted" style="margin-bottom:6px">${ex.perHand ? '<b>Peso por mancuerna</b> · ' : ''}${restMode() === 'serie' ? `Descanso ${ex.rest || 0}s` : ''}${ex.notes && restMode() === 'serie' ? ' · ' : ''}${ex.notes ? ' · ' + esc(ex.notes) : ''}</div>
+      <div class="muted" style="margin-bottom:6px">${[ex.perHand ? '<b>Peso por mancuerna</b>' : '', restMode() === 'serie' ? `Descanso ${ex.rest || 0}s` : '', ex.notes ? esc(ex.notes) : ''].filter(Boolean).join(' · ')}</div>
       <div class="prev">${esc(prevTxt)}</div>
       ${sug && (!tired || sug.type === 'start') ? `<div class="sug ${sug.type}">${sug.type === 'up' ? '⬆︎ ' : ''}${esc(sug.text)}</div>` : ''}
       <details class="demo" ${prev ? '' : 'open'}><summary>Cómo se hace</summary>

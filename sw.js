@@ -1,6 +1,6 @@
 // Cache para que la app abra sin señal en el gimnasio.
 // Subí CACHE cuando cambien los archivos para forzar la actualización.
-const CACHE = 'gimnasio-v21';
+const CACHE = 'gimnasio-v22';
 const FILES = [
   './', 'index.html', 'styles.css', 'app.js', 'routine.json', 'manifest.webmanifest',
   'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'
