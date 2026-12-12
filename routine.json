@@ -45,7 +45,8 @@
             "img/ej/sentadilla-bulgara-0.jpg",
             "img/ej/sentadilla-bulgara-1.jpg"
           ],
-          "start": 4
+          "start": 4,
+          "perHand": true
         },
         {
           "id": "peso-muerto-rumano",
@@ -153,7 +154,8 @@
             "img/ej/press-militar-mancuernas-0.jpg",
             "img/ej/press-militar-mancuernas-1.jpg"
           ],
-          "start": 5
+          "start": 5,
+          "perHand": true
         },
         {
           "id": "remo-polea-baja",

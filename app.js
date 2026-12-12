@@ -10,6 +10,16 @@ const empty = () => ({ version: 2, workouts: [], meals: [], sports: [], routine:
 let data = load();
 let defaultRoutine = null;
 data.sports = data.sports.filter(s => s.source !== 'watch');
+// Migración a "Mandar sesión": lo que ya se mandó con el botón viejo queda como sesión enviada.
+if (!data.sessionsMigrated) {
+  if (data.lastSent) {
+    const localDay = (d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`)(new Date(data.lastSent));
+    const sentDone = w => Object.values(w.entries || {}).some(s => s.some(x => x && x.done));
+    data.workouts.forEach(w => { if (!w.sentAt && sentDone(w) && w.date <= localDay) w.sentAt = data.lastSent; });
+    data.workouts = data.workouts.filter(w => sentDone(w) || w.date > localDay);
+  }
+  data.sessionsMigrated = true; localStorage.setItem(KEY, JSON.stringify(data));
+}
 
 function load() {
   try { return Object.assign(empty(), JSON.parse(localStorage.getItem(KEY)) || {}); }
@@ -168,6 +178,18 @@ function autoLink(entry) {
   else if (cands.length === 1) entry.watchId = cands[0].id;
 }
 
+const restMode = () => data.restMode || 'vuelta';
+// Entreno del Watch que corresponde a una sesión de gimnasio: mismo día y termina cerca de la hora de "Mandar sesión".
+function gymWatch(w) {
+  if (!w.sentAt) return null;
+  const sent = Date.parse(w.sentAt);
+  const linked = new Set(data.sports.map(s => s.watchId).filter(Boolean));
+  const c = watchWorkouts().filter(x => x.date === w.date && !linked.has(x.id) && !x.guess).map(x => {
+    const start = Date.parse(x.id), end = start + (x.minutes || 0) * 60000;
+    return { x, gap: sent < start ? Infinity : Math.abs(sent - end) };
+  }).filter(o => o.gap <= 90 * 60000).sort((a, b) => a.gap - b.gap)[0];
+  return c ? c.x : null;
+}
 const DIAS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
 function fmtDate(s) {
   if (s === today()) return 'Hoy';
@@ -272,7 +294,8 @@ function suggestedDay() {
   return next;
 }
 function currentWorkout(create) {
-  let w = data.workouts.find(w => w.date === ui.date && w.dayId === ui.dayId);
+  // Solo la sesión abierta: una vez enviada ("Mandar sesión") queda cerrada y la próxima arranca limpia.
+  let w = data.workouts.find(w => w.date === ui.date && w.dayId === ui.dayId && !w.sentAt);
   if (!w && create) {
     const day = routine().days.find(d => d.id === ui.dayId);
     w = { id: uid(), date: ui.date, dayId: ui.dayId, dayName: day ? day.name : ui.dayId, entries: {}, ease: {}, feel: {} };
@@ -316,7 +339,7 @@ function renderHoy() {
   const r = routine();
   if (!r.days.length) { view.innerHTML = `<div class="empty">No hay rutina cargada. Cargala desde Ajustes.</div>`; return; }
   if (!ui.dayId || !r.days.some(d => d.id === ui.dayId)) {
-    const existing = data.workouts.find(w => w.date === ui.date);
+    const existing = data.workouts.find(w => w.date === ui.date && !w.sentAt && doneSets(w));
     ui.dayId = existing ? existing.dayId : suggestedDay();
   }
   const day = r.days.find(d => d.id === ui.dayId);
@@ -328,8 +351,11 @@ function renderHoy() {
     `<button class="chip ${d.id === ui.dayId ? 'active' : ''}" data-day="${esc(d.id)}">${esc(d.name)}</button>`).join('')}</div>`;
   html += `<div class="row between" style="margin-bottom:12px"><span class="muted">${esc(r.name)}</span>
     <input type="date" id="date" value="${ui.date}" max="${today()}" style="width:auto;padding:6px 8px;font-size:14px"></div>`;
+  const sent = data.workouts.filter(x => x.date === ui.date && x.sentAt);
+  if (sent.length) html += `<div class="note ok">✓ ${sent.map(x => `${esc(x.dayName)} enviada a las ${hm(Date.parse(x.sentAt))}${gymWatch(x) ? ` · ⌚ ${gymWatch(x).minutes ?? '?'} min` : ''}`).join('<br>✓ ')}. Esta pantalla queda lista para la próxima sesión.</div>`;
   const hw = healthFor(ui.date);
   html += `<div class="card stack"><h2>Antes de empezar</h2>
+    <div><label>Descanso</label>${seg('rest-mode', [['vuelta', 'Al terminar cada vuelta'], ['serie', 'Después de cada serie']], restMode())}</div>
     ${hw ? `<div class="watch">⌚ ${[hw.sleep ? `Sueño ${fmtHM(hw.sleep)}` : '', hw.hrv ? `VFC ${hw.hrv} ms` : ''].filter(Boolean).join(' · ')}${hw.rhr ? ` · FC reposo ${hw.rhr}` : ''}
       ${hw.onset ? `<br>Te dormiste ${hm(hw.onset)}${hw.latency != null ? `: tardaste ${hw.latency} min en dormirte` : ''}` : ''}</div>` : ''}
     <div><label>¿A qué hora apagaste todo y te acostaste anoche?</label><input type="time" id="bedtime" value="${esc((data.bedtimes || {})[ui.date] || '')}"></div>
@@ -354,14 +380,14 @@ function renderHoy() {
       : 'Primera vez: elegí un peso con el que hagas las repeticiones con buena técnica.';
     html += `<div class="card" data-ex="${esc(ex.id)}">
       <div class="ex-head"><h2><span class="order">${idx + 1}</span>${esc(ex.name)}</h2><span class="target">${ex.sets}×${esc(ex.reps)}</span></div>
-      <div class="muted" style="margin-bottom:6px">Descanso ${ex.rest || 0}s${ex.notes ? ' · ' + esc(ex.notes) : ''}</div>
+      <div class="muted" style="margin-bottom:6px">${ex.perHand ? '<b>Peso por mancuerna</b> · ' : ''}${restMode() === 'serie' ? `Descanso ${ex.rest || 0}s` : ''}${ex.notes && restMode() === 'serie' ? ' · ' : ''}${ex.notes ? ' · ' + esc(ex.notes) : ''}</div>
       <div class="prev">${esc(prevTxt)}</div>
       ${sug && (!tired || sug.type === 'start') ? `<div class="sug ${sug.type}">${sug.type === 'up' ? '⬆︎ ' : ''}${esc(sug.text)}</div>` : ''}
       <details class="demo" ${prev ? '' : 'open'}><summary>Cómo se hace</summary>
         ${(ex.images || []).length ? `<div class="demo-imgs">${ex.images.map((src, k) => `<figure><img src="${esc(src)}" loading="lazy" alt=""><figcaption>${k === 0 ? 'Inicio' : 'Final'}</figcaption></figure>`).join('')}</div>` : ''}
         <a class="link" href="https://www.youtube.com/results?search_query=${encodeURIComponent(ex.name + ' técnica')}" target="_blank" rel="noopener">▶︎ Ver videos de técnica</a>
       </details>
-      <div class="set-labels"><span>#</span><span>${ex.weighted === false ? 'Lastre kg' : 'Kg'}</span><span>Reps</span><span></span></div>`;
+      <div class="set-labels"><span>#</span><span>${ex.weighted === false ? 'Lastre kg' : ex.perHand ? 'Kg c/u' : 'Kg'}</span><span>Reps</span><span></span></div>`;
     for (let i = 0; i < n; i++) {
       const s = sets[i] || {};
       const p = prev && (prev.sets[i] || prev.sets[prev.sets.length - 1]);
@@ -380,8 +406,12 @@ function renderHoy() {
   html += `<div class="card stack"><h2>Al terminar</h2>
     <div><label>Esfuerzo de la sesión (1 suave · 10 al límite)</label>${seg('feel-rpe', [...Array(10)].map((_, i) => [i + 1, i + 1]), feel.rpe)}</div>
     <div><label>Nota para el entrenador (opcional)</label><textarea id="feel-note" placeholder="Ej: me molestó la rodilla en las zancadas">${esc(feel.note || '')}</textarea></div>
+    <button class="btn" id="sendSession">Mandar sesión</button>
+    <div class="muted" style="text-align:center">Tocalo al terminar: se envía esta sesión con la hora (para cruzarla con el reloj) y la pantalla queda limpia para la próxima.</div>
   </div>`;
   view.innerHTML = html;
+  document.getElementById('sendSession').addEventListener('click', sendSession);
+  bindSeg('rest-mode', v => { data.restMode = v || 'vuelta'; save(); render(); });
 
   view.querySelectorAll('[data-day]').forEach(b => b.addEventListener('click', () => { ui.dayId = b.dataset.day; ui.dayPicked = true; render(); }));
   bindDate();
@@ -419,7 +449,12 @@ function renderHoy() {
         sets[i].done = !sets[i].done;
         e.currentTarget.classList.toggle('done', sets[i].done);
         save();
-        if (sets[i].done) startTimer(ex.rest);
+        if (!sets[i].done) return;
+        if (restMode() === 'serie') return startTimer(ex.rest);
+        // Por vuelta: el descanso arranca cuando tildaste la serie i de todos los ejercicios.
+        const w = currentWorkout(true);
+        const roundDone = day.exercises.every(x => ((w.entries[x.id] || [])[i] || {}).done);
+        if (roundDone) { startTimer(Math.max(...day.exercises.map(x => x.rest || 0)) || 120); toast(`Vuelta ${i + 1} completa`); }
       });
     });
     card.querySelector('[data-add]').addEventListener('click', () => {
@@ -469,6 +504,7 @@ function renderDeportes() {
   const recent = [...data.sports].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 30);
   const linked = linkedIds();
   const wmap = Object.fromEntries(watchWorkouts().map(w => [w.id, w]));
+  data.workouts.forEach(w => { const g = gymWatch(w); if (g) linked.add(g.id); });
   const pending = watchWorkouts().filter(w => !linked.has(w.id)).slice(0, 10);
   const lab = ui.labeling && wmap[ui.labeling];
   if (lab) ui.date = lab.date;
@@ -639,7 +675,8 @@ function renderHistorial() {
     <h2>Entrenador</h2>
     ${rev && rev.text ? `<div class="review">${esc(rev.text)}</div><div class="muted">Actualizado ${esc(new Date(rev.fetchedAt).toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' }))}</div>`
       : '<div class="muted">Cuando el entrenador revise tu semana, el mensaje aparece acá.</div>'}
-    <button class="btn" id="sendCoach">Enviar al entrenador</button>
+    <button class="btn secondary" id="sendCoach">Enviar comidas y deportes</button>
+    <div class="muted" style="text-align:center">El gimnasio se envía con "Mandar sesión" en Rutina.</div>
     <div class="muted" style="text-align:center">${data.lastSent ? 'Último envío: ' + esc(new Date(data.lastSent).toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' })) : 'Todavía no enviaste datos'}</div>
   </div>
   <div class="card"><h2>Progreso de peso</h2>
@@ -649,7 +686,7 @@ function renderHistorial() {
   </div>
   <div class="card"><h2>Entrenamientos de la semana</h2>
     ${s.workouts.length ? s.workouts.sort((a, b) => b.date.localeCompare(a.date)).map(w =>
-      `<div class="list-item"><div><h3>${esc(w.dayName)}</h3><div class="muted">${fmtDate(w.date)} · ${doneSets(w)} series${w.feel && w.feel.rpe ? ` · esfuerzo ${w.feel.rpe}/10` : ''}</div></div></div>`).join('')
+      `<div class="list-item"><div><h3>${esc(w.dayName)}</h3><div class="muted">${fmtDate(w.date)}${w.sentAt ? ' · terminó ' + hm(Date.parse(w.sentAt)) : ''} · ${doneSets(w)} series${w.feel && w.feel.rpe ? ` · esfuerzo ${w.feel.rpe}/10` : ''}${gymWatch(w) ? ` · ⌚ ${gymWatch(w).minutes ?? '?'} min` : ''}</div></div></div>`).join('')
       : '<div class="empty">No hay entrenamientos esta semana.</div>'}
   </div>`;
   view.querySelectorAll('[data-wk]').forEach(b => b.addEventListener('click', () => { ui.weekOffset = +b.dataset.wk; render(); }));
@@ -772,28 +809,52 @@ async function pullEntries() {
   }
   if (n) toast(`${n} registro${n > 1 ? 's' : ''} cargado${n > 1 ? 's' : ''} desde atajos`);
 }
-async function sendToCoach() {
-  if (!localStorage.getItem(TOKEN_KEY)) { toast('Primero configurá la conexión en Ajustes'); tab = 'ajustes'; render(); return; }
-  const btn = document.getElementById('sendCoach');
-  btn.disabled = true; btn.textContent = 'Enviando…';
+// Sube todo a datos.json. Devuelve true si salió bien.
+async function uploadData(message, extra) {
+  if (!localStorage.getItem(TOKEN_KEY)) { toast('Primero configurá la conexión en Ajustes'); tab = 'ajustes'; render(); return false; }
   try {
     const payload = {
       exportedAt: new Date().toISOString(), routine: routine(),
-      workouts: data.workouts.filter(w => doneSets(w) || (w.feel && Object.keys(w.feel).length)),
-      meals: data.meals, sports: data.sports
+      workouts: data.workouts.filter(w => doneSets(w)).map(w => extra && extra.id === w.id ? { ...w, ...extra } : w),
+      meals: data.meals, sports: data.sports, bedtimes: data.bedtimes || {}
     };
     const existing = await ghRead('datos.json');
     const res = await gh('datos.json', {
       method: 'PUT',
-      body: JSON.stringify({ message: `Datos al ${today()}`, content: b64encode(JSON.stringify(payload, null, 2)), ...(existing ? { sha: existing.sha } : {}) })
+      body: JSON.stringify({ message, content: b64encode(JSON.stringify(payload, null, 2)), ...(existing ? { sha: existing.sha } : {}) })
     });
     if (!res.ok) throw new Error(res.status);
     data.lastSent = new Date().toISOString(); save();
     await pullFromCoach().catch(() => {});
-    toast('Enviado al entrenador');
+    return true;
   } catch (e) {
     const code = String(e.message);
     toast(code === '401' ? 'El token no es válido o venció' : code === '404' ? 'No encuentro el repo: revisá Ajustes' : code === '403' ? 'El token no tiene permiso de escritura' : 'No se pudo enviar. ¿Tenés señal?');
+    return false;
+  }
+}
+async function sendToCoach() {
+  const btn = document.getElementById('sendCoach');
+  btn.disabled = true; btn.textContent = 'Enviando…';
+  if (await uploadData(`Datos al ${today()}`)) toast('Enviado');
+  render();
+}
+// "Mandar sesión": envía la sesión con la hora de fin y la cierra; la pantalla queda limpia.
+async function sendSession() {
+  const w = currentWorkout(false);
+  if (!w || !doneSets(w)) { toast('Tildá al menos una serie antes de mandar'); return; }
+  // Lo de "Antes de empezar" cargado en otro día de la rutina (p. ej. elegiste A y después B) se junta acá.
+  const others = data.workouts.filter(x => x !== w && x.date === w.date && !x.sentAt && !doneSets(x));
+  others.forEach(x => { w.feel = { ...(x.feel || {}), ...w.feel }; });
+  const btn = document.getElementById('sendSession');
+  btn.disabled = true; btn.textContent = 'Enviando…';
+  const sentAt = new Date().toISOString();
+  if (await uploadData(`Sesión ${w.date} ${w.dayId}`, { id: w.id, sentAt })) {
+    w.sentAt = sentAt;
+    data.workouts = data.workouts.filter(x => !others.includes(x));
+    save(); ui.dayId = null; ui.dayPicked = false;
+    clearInterval(timer.id); timerEl.hidden = true;
+    toast('Sesión enviada ✓'); window.scrollTo(0, 0);
   }
   render();
 }
