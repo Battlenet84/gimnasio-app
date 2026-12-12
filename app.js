@@ -135,6 +135,25 @@ function hrZone(avg) {
   const pct = avg / HR_MAX;
   return pct < 0.6 ? 'suave' : pct < 0.7 ? 'moderada' : pct < 0.8 ? 'alta' : 'muy alta';
 }
+// Pulso de la sesión de gimnasio: muestras de FC del Watch (el atajo de Salud manda "fc_muestras"
+// [{valor, fecha}] de las últimas 24 h) entre el primer tilde y "Mandar sesión".
+function hrSamples() {
+  const isoN = v => String(v || '').trim().replace(/([+-]\d{2})(\d{2})$/, '$1:$2');
+  const seen = new Map();
+  Object.values(data.health || {}).forEach(h => (h.fc_muestras || []).forEach(m => {
+    const t = new Date(isoN(m.fecha || m.inicio)).getTime(), v = firstNum(m.valor);
+    if (!isNaN(t) && v > 30 && v < 230) seen.set(t, v);
+  }));
+  return seen;
+}
+function sessionHR(w) {
+  if (!w.sentAt) return null;
+  const end = Date.parse(w.sentAt), start = w.startedAt ? Date.parse(w.startedAt) - 5 * 60000 : end - 75 * 60000;
+  const vals = [...hrSamples()].filter(([t]) => t >= start && t <= end).map(([, v]) => v);
+  if (vals.length < 3) return null;
+  return { avg: Math.round(vals.reduce((a, b) => a + b, 0) / vals.length), max: Math.max(...vals), n: vals.length, min: Math.round((end - start) / 60000) };
+}
+const sessionHRText = w => { const h = sessionHR(w); return h ? `❤️ media ${h.avg} · máx ${h.max} lpm (${hrZone(h.avg)})` : ''; };
 const hrLevel = avg => { const pct = avg / HR_MAX; return pct < 0.6 ? 2 : pct < 0.7 ? 3 : pct < 0.8 ? 4 : 5; };
 // Cada partido agendado que ya terminó se carga solo en Deportes, con la duración del evento
 // y la intensidad sacada de la frecuencia cardíaca del Watch. Si lo borrás, no vuelve a aparecer.
@@ -352,7 +371,7 @@ function renderHoy() {
   html += `<div class="row between" style="margin-bottom:12px"><span class="muted">${esc(r.name)}</span>
     <input type="date" id="date" value="${ui.date}" max="${today()}" style="width:auto;padding:6px 8px;font-size:14px"></div>`;
   const sent = data.workouts.filter(x => x.date === ui.date && x.sentAt);
-  if (sent.length) html += `<div class="note ok">✓ ${sent.map(x => `${esc(x.dayName)} enviada a las ${hm(Date.parse(x.sentAt))}${gymWatch(x) ? ` · ⌚ ${gymWatch(x).minutes ?? '?'} min` : ''}`).join('<br>✓ ')}. Esta pantalla queda lista para la próxima sesión.</div>`;
+  if (sent.length) html += `<div class="note ok">✓ ${sent.map(x => `${esc(x.dayName)} enviada a las ${hm(Date.parse(x.sentAt))}${gymWatch(x) ? ` · ⌚ ${gymWatch(x).minutes ?? '?'} min` : ''}${sessionHRText(x) ? '<br>' + sessionHRText(x) : ''}`).join('<br>✓ ')}. Esta pantalla queda lista para la próxima sesión.</div>`;
   const hw = healthFor(ui.date);
   html += `<div class="card stack"><h2>Antes de empezar</h2>
     <div><label>Descanso</label>${seg('rest-mode', [['serie', 'Después de cada serie'], ['vuelta', 'Al terminar cada vuelta']], restMode())}</div>
@@ -447,6 +466,7 @@ function renderHoy() {
           if (v != null) inp.value = v;
         });
         sets[i].done = !sets[i].done;
+        if (sets[i].done) { const cw = currentWorkout(true); if (!cw.startedAt) cw.startedAt = new Date().toISOString(); }
         e.currentTarget.classList.toggle('done', sets[i].done);
         save();
         if (!sets[i].done) return;
@@ -686,7 +706,7 @@ function renderHistorial() {
   </div>
   <div class="card"><h2>Entrenamientos de la semana</h2>
     ${s.workouts.length ? s.workouts.sort((a, b) => b.date.localeCompare(a.date)).map(w =>
-      `<div class="list-item"><div><h3>${esc(w.dayName)}</h3><div class="muted">${fmtDate(w.date)}${w.sentAt ? ' · terminó ' + hm(Date.parse(w.sentAt)) : ''} · ${doneSets(w)} series${w.feel && w.feel.rpe ? ` · esfuerzo ${w.feel.rpe}/10` : ''}${gymWatch(w) ? ` · ⌚ ${gymWatch(w).minutes ?? '?'} min` : ''}</div></div></div>`).join('')
+      `<div class="list-item"><div><h3>${esc(w.dayName)}</h3><div class="muted">${fmtDate(w.date)}${w.sentAt ? ' · terminó ' + hm(Date.parse(w.sentAt)) : ''} · ${doneSets(w)} series${w.feel && w.feel.rpe ? ` · esfuerzo ${w.feel.rpe}/10` : ''}${gymWatch(w) ? ` · ⌚ ${gymWatch(w).minutes ?? '?'} min` : ''}</div>${sessionHRText(w) ? `<div class="muted">${sessionHRText(w)}</div>` : ''}</div></div>`).join('')
       : '<div class="empty">No hay entrenamientos esta semana.</div>'}
   </div>`;
   view.querySelectorAll('[data-wk]').forEach(b => b.addEventListener('click', () => { ui.weekOffset = +b.dataset.wk; render(); }));
@@ -815,7 +835,7 @@ async function uploadData(message, extra) {
   try {
     const payload = {
       exportedAt: new Date().toISOString(), routine: routine(),
-      workouts: data.workouts.filter(w => doneSets(w)).map(w => extra && extra.id === w.id ? { ...w, ...extra } : w),
+      workouts: data.workouts.filter(w => doneSets(w)).map(w => extra && extra.id === w.id ? { ...w, ...extra } : { ...w, ...(sessionHR(w) ? { hr: sessionHR(w) } : {}) }),
       meals: data.meals, sports: data.sports, bedtimes: data.bedtimes || {}
     };
     const existing = await ghRead('datos.json');
