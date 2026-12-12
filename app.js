@@ -178,7 +178,7 @@ function autoLink(entry) {
   else if (cands.length === 1) entry.watchId = cands[0].id;
 }
 
-const restMode = () => data.restMode || 'vuelta';
+const restMode = () => data.restMode || 'serie';
 // Entreno del Watch que corresponde a una sesión de gimnasio: mismo día y termina cerca de la hora de "Mandar sesión".
 function gymWatch(w) {
   if (!w.sentAt) return null;
@@ -355,7 +355,7 @@ function renderHoy() {
   if (sent.length) html += `<div class="note ok">✓ ${sent.map(x => `${esc(x.dayName)} enviada a las ${hm(Date.parse(x.sentAt))}${gymWatch(x) ? ` · ⌚ ${gymWatch(x).minutes ?? '?'} min` : ''}`).join('<br>✓ ')}. Esta pantalla queda lista para la próxima sesión.</div>`;
   const hw = healthFor(ui.date);
   html += `<div class="card stack"><h2>Antes de empezar</h2>
-    <div><label>Descanso</label>${seg('rest-mode', [['vuelta', 'Al terminar cada vuelta'], ['serie', 'Después de cada serie']], restMode())}</div>
+    <div><label>Descanso</label>${seg('rest-mode', [['serie', 'Después de cada serie'], ['vuelta', 'Al terminar cada vuelta']], restMode())}</div>
     ${hw ? `<div class="watch">⌚ ${[hw.sleep ? `Sueño ${fmtHM(hw.sleep)}` : '', hw.hrv ? `VFC ${hw.hrv} ms` : ''].filter(Boolean).join(' · ')}${hw.rhr ? ` · FC reposo ${hw.rhr}` : ''}
       ${hw.onset ? `<br>Te dormiste ${hm(hw.onset)}${hw.latency != null ? `: tardaste ${hw.latency} min en dormirte` : ''}` : ''}</div>` : ''}
     <div><label>¿A qué hora apagaste todo y te acostaste anoche?</label><input type="time" id="bedtime" value="${esc((data.bedtimes || {})[ui.date] || '')}"></div>
@@ -411,7 +411,7 @@ function renderHoy() {
   </div>`;
   view.innerHTML = html;
   document.getElementById('sendSession').addEventListener('click', sendSession);
-  bindSeg('rest-mode', v => { data.restMode = v || 'vuelta'; save(); render(); });
+  bindSeg('rest-mode', v => { data.restMode = v || 'serie'; save(); render(); });
 
   view.querySelectorAll('[data-day]').forEach(b => b.addEventListener('click', () => { ui.dayId = b.dataset.day; ui.dayPicked = true; render(); }));
   bindDate();
