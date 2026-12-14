@@ -328,7 +328,7 @@ function lastSession(exId, beforeDate) {
   const w = data.workouts
     .filter(w => w.date < beforeDate && w.entries[exId] && w.entries[exId].some(s => s && s.done))
     .sort((a, b) => b.date.localeCompare(a.date))[0];
-  return w ? { date: w.date, sets: w.entries[exId].filter(s => s && s.done), ease: (w.ease || {})[exId] || null } : null;
+  return w ? { date: w.date, sentAt: w.sentAt || w.date + 'T23:59', sets: w.entries[exId].filter(s => s && s.done), ease: (w.ease || {})[exId] || null } : null;
 }
 const targetReps = reps => { const n = String(reps).match(/\d+/g); return n ? Math.max(...n.map(Number)) : null; };
 
@@ -354,6 +354,20 @@ function suggestion(ex, beforeDate) {
   return { type: 'keep', weight: lastW, text: `Mantené ${lastW} kg hasta completar ${ex.sets}×${target}.` };
 }
 
+// Peso de hoy, sin decisiones: manda el que puso el entrenador en la rutina (si es posterior a la última
+// sesión de ese ejercicio); si no, la regla automática. Cansado: se repite lo de la última vez.
+function todayWeight(ex, tired) {
+  if (ex.weighted === false) return null;
+  const last = lastSession(ex.id, ui.date), r = routine();
+  if (ex.weight != null && (!last || !r.fecha || Date.parse(last.sentAt) < Date.parse(r.fecha))) return { weight: ex.weight, up: false, why: ex.weightNote || '' };
+  const sg = suggestion(ex, ui.date);
+  if (!sg) return null;
+  if (sg.type === 'up' && tired) {
+    const lw = Math.max(...last.sets.map(s => s.w).filter(w => w != null));
+    return { weight: lw, up: false, why: 'Mismo peso que la última vez porque venís cansado.' };
+  }
+  return { weight: sg.weight, up: sg.type === 'up', why: sg.type === 'up' ? 'Subió porque la última vez completaste todo.' : '' };
+}
 function renderHoy() {
   const r = routine();
   if (!r.days.length) { view.innerHTML = `<div class="empty">No hay rutina cargada. Cargala desde Ajustes.</div>`; return; }
@@ -386,13 +400,13 @@ function renderHoy() {
       if (tom.length) return `<div class="watch">📅 Mañana tenés ${esc(tom.map(e => e.title).join(', '))}. Hoy nada de piernas: hacé el Día B o descansá.</div>`;
       return '';
     })()}
-    ${tired ? '<div class="note">Venís cansado: hoy no subas peso, repetí lo de la última vez y priorizá la técnica.</div>' : ''}
+    ${tired ? '<div class="note">Venís cansado: hoy los pesos quedan como la última vez. Priorizá la técnica.</div>' : ''}
   </div>`;
 
   day.exercises.forEach((ex, idx) => {
     const sets = (w && w.entries[ex.id]) || [];
     const prev = lastSession(ex.id, ui.date);
-    const sug = suggestion(ex, ui.date);
+    const sug = todayWeight(ex, tired);
     const n = Math.max(ex.sets || 3, sets.length);
     const prevTxt = prev
       ? `Última vez (${fmtDate(prev.date)}): ${prev.sets.map(s => (s.w != null ? `${s.w}kg×` : '') + (s.r ?? '?')).join(' · ')}${prev.ease ? ` · ${EASE.find(e => e[0] === prev.ease)[1].toLowerCase()}` : ''}`
@@ -401,7 +415,7 @@ function renderHoy() {
       <div class="ex-head"><h2><span class="order">${idx + 1}</span>${esc(ex.name)}</h2><span class="target">${ex.sets}×${esc(ex.reps)}</span></div>
       <div class="muted" style="margin-bottom:6px">${[ex.perHand ? '<b>Peso por mancuerna</b>' : '', restMode() === 'serie' ? `Descanso ${ex.rest || 0}s` : '', ex.notes ? esc(ex.notes) : ''].filter(Boolean).join(' · ')}</div>
       <div class="prev">${esc(prevTxt)}</div>
-      ${sug && (!tired || sug.type === 'start') ? `<div class="sug ${sug.type}">${sug.type === 'up' ? '⬆︎ ' : ''}${esc(sug.text)}</div>` : ''}
+      ${sug ? `<div class="sug ${sug.up ? 'up' : 'keep'}">${sug.up ? '⬆︎ ' : ''}Hoy: ${sug.weight} kg${ex.perHand ? ' por mancuerna' : ''}${sug.why ? `<div class="muted">${esc(sug.why)}</div>` : ''}</div>` : ''}
       <details class="demo" ${prev ? '' : 'open'}><summary>Cómo se hace</summary>
         ${(ex.images || []).length ? `<div class="demo-imgs">${ex.images.map((src, k) => `<figure><img src="${esc(src)}" loading="lazy" alt=""><figcaption>${k === 0 ? 'Inicio' : 'Final'}</figcaption></figure>`).join('')}</div>` : ''}
         <a class="link" href="https://www.youtube.com/results?search_query=${encodeURIComponent(ex.name + ' técnica')}" target="_blank" rel="noopener">▶︎ Ver videos de técnica</a>
@@ -410,7 +424,7 @@ function renderHoy() {
     for (let i = 0; i < n; i++) {
       const s = sets[i] || {};
       const p = prev && (prev.sets[i] || prev.sets[prev.sets.length - 1]);
-      const wPh = sug && (!tired || sug.type === 'start') ? sug.weight : (p && p.w != null ? p.w : (ex.weighted === false ? '—' : 'kg'));
+      const wPh = sug ? sug.weight : (p && p.w != null ? p.w : (ex.weighted === false ? '—' : 'kg'));
       html += `<div class="set-row" data-i="${i}">
         <span class="n">${i + 1}</span>
         <input inputmode="decimal" data-f="w" value="${s.w ?? ''}" placeholder="${wPh}">
@@ -645,12 +659,6 @@ function renderHistorial() {
   const planned = routine().days.length;
   const sportTxt = Object.entries(s.bySport).map(([k, v]) => `${k} ${v} min`).join(' · ') || 'sin deportes';
 
-  // Ejercicios listos para subir de peso en la próxima sesión.
-  const ups = [];
-  routine().days.forEach(d => d.exercises.forEach(e => {
-    const sg = suggestion(e, '9999-12-31');
-    if (sg && sg.type === 'up' && !ups.some(u => u.id === e.id)) ups.push({ id: e.id, name: e.name, weight: sg.weight });
-  }));
 
   const exercises = [];
   routine().days.forEach(d => d.exercises.forEach(e => { if (!exercises.some(x => x.id === e.id)) exercises.push(e); }));
@@ -660,7 +668,6 @@ function renderHistorial() {
     .map(w => ({ date: w.date, y: Math.max(...w.entries[ui.histEx].filter(s => s && s.done && s.w != null).map(s => s.w)) }))
     .filter(p => isFinite(p.y)).sort((a, b) => a.date.localeCompare(b.date));
 
-  const rev = data.review;
   view.innerHTML = `
   <div class="chips">
     <button class="chip ${ui.weekOffset === 0 ? 'active' : ''}" data-wk="0">Esta semana</button>
@@ -689,14 +696,8 @@ function renderHistorial() {
     ${agenda().filter(e => e.date >= today()).slice(0, 8).map(e => `<div class="list-item"><span>${esc(e.title)}</span><span class="muted">${fmtDate(e.date)}${e.time ? ' · ' + e.time : ''}</span></div>`).join('')}</div>` : ''}
   ${agenda().filter(e => e.date >= from && e.date <= to && e.date <= today() && e.hrAvg).length ? `<div class="card"><h2>❤️ Intensidad de los partidos</h2>
     ${agenda().filter(e => e.date >= from && e.date <= to && e.date <= today() && e.hrAvg).map(e => `<div class="list-item"><div><h3>${esc(e.title)}</h3><div class="muted">${fmtDate(e.date)} · ${esc(hrText(e))}</div></div></div>`).join('')}</div>` : ''}
-  ${ui.weekOffset === 0 && ups.length ? `<div class="card"><h2>Listos para subir</h2>
-    ${ups.map(u => `<div class="list-item"><span>${esc(u.name)}</span><span class="sug-inline">${u.weight} kg</span></div>`).join('')}</div>` : ''}
   <div class="card stack">
-    <h2>Entrenador</h2>
-    ${rev && rev.text ? `<div class="review">${esc(rev.text)}</div><div class="muted">Actualizado ${esc(new Date(rev.fetchedAt).toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' }))}</div>`
-      : '<div class="muted">Cuando el entrenador revise tu semana, el mensaje aparece acá.</div>'}
     <button class="btn secondary" id="sendCoach">Enviar comidas y deportes</button>
-    <div class="muted" style="text-align:center">El gimnasio se envía con "Mandar sesión" en Rutina.</div>
     <div class="muted" style="text-align:center">${data.lastSent ? 'Último envío: ' + esc(new Date(data.lastSent).toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' })) : 'Todavía no enviaste datos'}</div>
   </div>
   <div class="card"><h2>Progreso de peso</h2>
