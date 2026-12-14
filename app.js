@@ -807,7 +807,10 @@ function parseQuick(text, date, fileName) {
   const comida = /desayun/.test(t) ? 'Desayuno' : /almuerz|almorce/.test(t) ? 'Almuerzo' : /merend/.test(t) ? 'Merienda' : /cena|cene/.test(t) ? 'Cena'
     : /snack|colacion/.test(t) ? 'Colación' : isNaN(hour) ? 'Colación' : hour < 11 ? 'Desayuno' : hour < 16 ? 'Almuerzo' : hour < 20 ? 'Merienda' : 'Cena';
   const pm = t.match(/(\d+)\s*(g|gr|gramos)\s*(de\s*)?prot/);
-  return { tipo: 'comida', comida, fecha: date, texto: text, proteina: pm ? +pm[1] : null };
+  // "Alfajor" a secas = Terrabusi clásico negro, salvo que digas otra marca o tipo.
+  const texto = /alfajor/.test(t) && !/terrabusi|havanna|guaymallen|jorgito|cachafaz|capitan|fantoche|milka|oreo|aguila|bon o bon|blanco|triple|maicena|glaseado|dulce de leche y|marca/.test(t)
+    ? text.replace(/alfajor(es)?/i, m => `${m} (Terrabusi clásico negro)`) : text;
+  return { tipo: 'comida', comida, fecha: date, texto, proteina: pm ? +pm[1] : null };
 }
 // Lo que cargás con los atajos (Fútbol, Tenis, Comida) llega como entradas/*.json.
 async function pullEntries() {
