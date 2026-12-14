@@ -302,15 +302,28 @@ timerEl.querySelector('[data-t="x"]').onclick = () => { clearInterval(timer.id);
 
 // ---------- Rutina ----------
 const EASE = [['facil', 'Fácil'], ['justo', 'Justo'], ['dificil', 'Difícil']];
+// Qué toca hoy, decidido solo: el día de la rutina que hace más tiempo que no hacés (en orden A, B, C),
+// sin piernas el día de un partido/tenis ni el día antes (ahí va B, o descanso si B fue ayer).
 function suggestedDay() {
   const days = routine().days;
   if (!days.length) return null;
-  const last = [...data.workouts].filter(w => doneSets(w)).sort((a, b) => b.date.localeCompare(a.date))[0];
-  const next = last ? days[(days.findIndex(d => d.id === last.dayId) + 1) % days.length].id : days[0].id;
-  // Día de partido o el día antes: nada de piernas (A y C). Si toca uno de esos, se hace B.
-  const matchSoon = eventsOn(ui.date).length || eventsOn(addDays(ui.date, 1)).length;
-  if (matchSoon && next !== 'B' && days.some(d => d.id === 'B') && (!last || last.dayId !== 'B')) return 'B';
-  return next;
+  const done = data.workouts.filter(w => doneSets(w) && w.date <= ui.date);
+  if (done.some(w => w.date === ui.date && w.sentAt)) return { id: 'done', why: 'Hoy ya entrenaste. Mañana te digo qué toca.' };
+  const lastOf = id => done.filter(w => w.dayId === id).map(w => w.date).sort().pop() || '';
+  // Semana (lunes a domingo): primero los días que todavía no hiciste esta semana, en orden.
+  const [y, m, d] = ui.date.split('-').map(Number), dow = (new Date(y, m - 1, d).getDay() + 6) % 7;
+  const monday = addDays(ui.date, -dow);
+  const pending = days.filter(x => !done.some(w => w.dayId === x.id && w.date >= monday));
+  if (!pending.length) return { id: 'rest', why: `Ya hiciste los ${days.length} días de esta semana. El lunes arranca otra.` };
+  const next = [...pending].sort((a, b) => lastOf(a.id).localeCompare(lastOf(b.id)))[0].id;
+  const tod = eventsOn(ui.date), tom = eventsOn(addDays(ui.date, 1));
+  const ev = tod.length ? `Hoy tenés ${tod.map(e => e.title).join(', ')}` : tom.length ? `Mañana tenés ${tom.map(e => e.title).join(', ')}` : '';
+  if (ev && next !== 'B') {
+    const lastB = lastOf('B');
+    if (pending.some(d => d.id === 'B') && (!lastB || lastB < addDays(ui.date, -1))) return { id: 'B', why: `${ev}: hoy nada de piernas.` };
+    return { id: 'rest', why: `${ev}: hoy nada de piernas, así que descansá.` };
+  }
+  return { id: next, why: ev ? `${ev}: hoy tren superior y sin llegar al límite.` : '' };
 }
 function currentWorkout(create) {
   // Solo la sesión abierta: una vez enviada ("Mandar sesión") queda cerrada y la próxima arranca limpia.
@@ -371,21 +384,33 @@ function todayWeight(ex, tired) {
 function renderHoy() {
   const r = routine();
   if (!r.days.length) { view.innerHTML = `<div class="empty">No hay rutina cargada. Cargala desde Ajustes.</div>`; return; }
-  if (!ui.dayId || !r.days.some(d => d.id === ui.dayId)) {
+  const plan = suggestedDay();
+  if (!ui.dayPicked) {
     const existing = data.workouts.find(w => w.date === ui.date && !w.sentAt && doneSets(w));
-    ui.dayId = existing ? existing.dayId : suggestedDay();
+    ui.dayId = existing ? existing.dayId : plan.id;
+  }
+  // Para cambiar de día o cargar otra fecha (casi nunca hace falta).
+  const picker = `<details class="card"><summary class="muted">Cambiar día o fecha</summary>
+    <div class="chips" style="margin-top:10px">${r.days.map(d => `<button class="chip ${d.id === ui.dayId ? 'active' : ''}" data-day="${esc(d.id)}">${esc(d.name)}</button>`).join('')}</div>
+    <input type="date" id="date" value="${ui.date}" max="${today()}"></details>`;
+  const bindPicker = () => {
+    view.querySelectorAll('[data-day]').forEach(b => b.addEventListener('click', () => { ui.dayId = b.dataset.day; ui.dayPicked = true; render(); }));
+    bindDate();
+  };
+  const sentToday = data.workouts.filter(x => x.date === ui.date && x.sentAt);
+  const sentHtml = sentToday.length ? `<div class="note ok">✓ ${sentToday.map(x => `${esc(x.dayName)} enviada a las ${hm(Date.parse(x.sentAt))}${gymWatch(x) ? ` · ⌚ ${gymWatch(x).minutes ?? '?'} min` : ''}${sessionHRText(x) ? '<br>' + sessionHRText(x) : ''}`).join('<br>✓ ')}</div>` : '';
+  if (!r.days.some(d => d.id === ui.dayId)) {
+    view.innerHTML = `${sentHtml}<div class="card"><h2>${ui.dayId === 'done' ? 'Listo por hoy 💪' : 'Hoy: descanso'}</h2><div class="muted">${esc(plan.why)}</div></div>${picker}`;
+    bindPicker(); return;
   }
   const day = r.days.find(d => d.id === ui.dayId);
   const w = currentWorkout(false);
   const feel = (w && w.feel) || {};
   const tired = (feel.sleep && feel.sleep <= 2) || (feel.fatigue && feel.fatigue >= 4);
 
-  let html = `<div class="chips">${r.days.map(d =>
-    `<button class="chip ${d.id === ui.dayId ? 'active' : ''}" data-day="${esc(d.id)}">${esc(d.name)}</button>`).join('')}</div>`;
-  html += `<div class="row between" style="margin-bottom:12px"><span class="muted">${esc(r.name)}</span>
-    <input type="date" id="date" value="${ui.date}" max="${today()}" style="width:auto;padding:6px 8px;font-size:14px"></div>`;
-  const sent = data.workouts.filter(x => x.date === ui.date && x.sentAt);
-  if (sent.length) html += `<div class="note ok">✓ ${sent.map(x => `${esc(x.dayName)} enviada a las ${hm(Date.parse(x.sentAt))}${gymWatch(x) ? ` · ⌚ ${gymWatch(x).minutes ?? '?'} min` : ''}${sessionHRText(x) ? '<br>' + sessionHRText(x) : ''}`).join('<br>✓ ')}. Esta pantalla queda lista para la próxima sesión.</div>`;
+  let html = `<div class="card"><div class="muted">${ui.date === today() ? 'Hoy toca' : fmtDate(ui.date)}</div><h2 style="margin:4px 0">${esc(day.name)}</h2>
+    ${plan.id === ui.dayId && plan.why ? `<div class="muted">📅 ${esc(plan.why)}</div>` : ''}</div>`;
+  html = sentHtml + html;
   const hw = healthFor(ui.date);
   html += `<div class="card stack"><h2>Antes de empezar</h2>
     <div><label>Descanso</label>${seg('rest-mode', [['serie', 'Después de cada serie'], ['vuelta', 'Al terminar cada vuelta']], restMode())}</div>
@@ -394,12 +419,6 @@ function renderHoy() {
     <div><label>¿A qué hora apagaste todo y te acostaste anoche?</label><input type="time" id="bedtime" value="${esc((data.bedtimes || {})[ui.date] || '')}"></div>
     <div><label>¿Cómo dormiste? (1 mal · 5 muy bien)</label>${seg('feel-sleep', [1, 2, 3, 4, 5].map(i => [i, i]), feel.sleep)}</div>
     <div><label>¿Qué tan cansado venís? (1 fresco · 5 muerto)</label>${seg('feel-fatigue', [1, 2, 3, 4, 5].map(i => [i, i]), feel.fatigue)}</div>
-    ${(() => {
-      const tom = eventsOn(addDays(ui.date, 1)), tod = eventsOn(ui.date);
-      if (tod.length) return `<div class="watch">📅 Hoy tenés ${esc(tod.map(e => e.title + (e.time ? ' ' + e.time : '')).join(', '))}. Si entrenás, que sea tren superior y liviano, nunca piernas antes del partido.</div>`;
-      if (tom.length) return `<div class="watch">📅 Mañana tenés ${esc(tom.map(e => e.title).join(', '))}. Hoy nada de piernas: hacé el Día B o descansá.</div>`;
-      return '';
-    })()}
     ${tired ? '<div class="note">Venís cansado: hoy los pesos quedan como la última vez. Priorizá la técnica.</div>' : ''}
   </div>`;
 
@@ -446,8 +465,7 @@ function renderHoy() {
   document.getElementById('sendSession').addEventListener('click', sendSession);
   bindSeg('rest-mode', v => { data.restMode = v || 'serie'; save(); render(); });
 
-  view.querySelectorAll('[data-day]').forEach(b => b.addEventListener('click', () => { ui.dayId = b.dataset.day; ui.dayPicked = true; render(); }));
-  bindDate();
+  bindPicker();
   const setFeel = (k, v) => { const w = currentWorkout(true); w.feel[k] = v; save(); };
   document.getElementById('bedtime').addEventListener('change', e => {
     data.bedtimes = data.bedtimes || {};
