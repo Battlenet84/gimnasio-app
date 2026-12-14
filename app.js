@@ -412,15 +412,6 @@ function renderHoy() {
     ${plan.id === ui.dayId && plan.why ? `<div class="muted">📅 ${esc(plan.why)}</div>` : ''}</div>`;
   html = sentHtml + html;
   const hw = healthFor(ui.date);
-  html += `<div class="card stack"><h2>Antes de empezar</h2>
-    <div><label>Descanso</label>${seg('rest-mode', [['serie', 'Después de cada serie'], ['vuelta', 'Al terminar cada vuelta']], restMode())}</div>
-    ${hw ? `<div class="watch">⌚ ${[hw.sleep ? `Sueño ${fmtHM(hw.sleep)}` : '', hw.hrv ? `VFC ${hw.hrv} ms` : ''].filter(Boolean).join(' · ')}${hw.rhr ? ` · FC reposo ${hw.rhr}` : ''}
-      ${hw.onset ? `<br>Te dormiste ${hm(hw.onset)}${hw.latency != null ? `: tardaste ${hw.latency} min en dormirte` : ''}` : ''}</div>` : ''}
-    <div><label>¿A qué hora apagaste todo y te acostaste anoche?</label><input type="time" id="bedtime" value="${esc((data.bedtimes || {})[ui.date] || '')}"></div>
-    <div><label>¿Cómo dormiste? (1 mal · 5 muy bien)</label>${seg('feel-sleep', [1, 2, 3, 4, 5].map(i => [i, i]), feel.sleep)}</div>
-    <div><label>¿Qué tan cansado venís? (1 fresco · 5 muerto)</label>${seg('feel-fatigue', [1, 2, 3, 4, 5].map(i => [i, i]), feel.fatigue)}</div>
-    ${tired ? '<div class="note">Venís cansado: hoy los pesos quedan como la última vez. Priorizá la técnica.</div>' : ''}
-  </div>`;
 
   day.exercises.forEach((ex, idx) => {
     const sets = (w && w.entries[ex.id]) || [];
@@ -461,19 +452,12 @@ function renderHoy() {
     <button class="btn" id="sendSession">Mandar sesión</button>
     <div class="muted" style="text-align:center">Tocalo al terminar: se envía esta sesión con la hora (para cruzarla con el reloj) y la pantalla queda limpia para la próxima.</div>
   </div>`;
-  view.innerHTML = html;
+  view.innerHTML = html + picker;
   document.getElementById('sendSession').addEventListener('click', sendSession);
-  bindSeg('rest-mode', v => { data.restMode = v || 'serie'; save(); render(); });
+
 
   bindPicker();
   const setFeel = (k, v) => { const w = currentWorkout(true); w.feel[k] = v; save(); };
-  document.getElementById('bedtime').addEventListener('change', e => {
-    data.bedtimes = data.bedtimes || {};
-    if (e.target.value) data.bedtimes[ui.date] = e.target.value; else delete data.bedtimes[ui.date];
-    save(); render();
-  });
-  bindSeg('feel-sleep', v => { setFeel('sleep', v && +v); render(); });
-  bindSeg('feel-fatigue', v => { setFeel('fatigue', v && +v); render(); });
   bindSeg('feel-rpe', v => setFeel('rpe', v && +v));
   document.getElementById('feel-note').addEventListener('change', e => setFeel('note', e.target.value.trim()));
 

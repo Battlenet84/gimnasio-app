@@ -1,6 +1,6 @@
 // Cache para que la app abra sin señal en el gimnasio.
 // Subí CACHE cuando cambien los archivos para forzar la actualización.
-const CACHE = 'gimnasio-v25';
+const CACHE = 'gimnasio-v26';
 const FILES = [
   './', 'index.html', 'styles.css', 'app.js', 'routine.json', 'manifest.webmanifest',
   'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'
@@ -23,7 +23,8 @@ self.addEventListener('fetch', e => {
   // Solo archivos de la app: las llamadas a GitHub nunca pasan por el cache.
   if (e.request.method !== 'GET' || new URL(e.request.url).origin !== self.location.origin) return;
   e.respondWith(
-    fetch(e.request)
+    // no-cache: siempre pregunta al servidor si hay versión nueva (GitHub Pages cachea 10 min).
+    fetch(e.request, { cache: 'no-cache' })
       .then(res => {
         const copy = res.clone();
         caches.open(CACHE).then(c => c.put(e.request, copy));
