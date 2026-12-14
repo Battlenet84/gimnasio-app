@@ -281,6 +281,9 @@ function beep() {
 }
 function startTimer(sec) {
   if (!sec) return;
+  // Con la pantalla bloqueada la web no suena: si está activado, se abre el atajo "Descanso",
+  // que arranca el temporizador del iPhone (y avisa en el reloj).
+  if (data.iosTimer) setTimeout(() => { location.href = `shortcuts://run-shortcut?name=Descanso&input=text&text=${sec}`; }, 300);
   // El audio en iPhone solo se habilita desde un toque del usuario: se crea acá.
   try { timer.audio = timer.audio || new (window.AudioContext || window.webkitAudioContext)(); timer.audio.resume(); } catch {}
   timer.end = Date.now() + sec * 1000;
@@ -423,9 +426,9 @@ function renderHoy() {
       : 'Primera vez: elegí un peso con el que hagas las repeticiones con buena técnica.';
     html += `<div class="card" data-ex="${esc(ex.id)}">
       <div class="ex-head"><h2><span class="order">${idx + 1}</span>${esc(ex.name)}</h2><span class="target">${ex.sets}×${esc(ex.reps)}</span></div>
-      <div class="muted" style="margin-bottom:6px">${[ex.perHand ? '<b>Peso por mancuerna</b>' : '', restMode() === 'serie' ? `Descanso ${ex.rest || 0}s` : '', ex.notes ? esc(ex.notes) : ''].filter(Boolean).join(' · ')}</div>
+      <div class="muted" style="margin-bottom:6px">${[ex.perHand ? '<b>Peso por mancuerna</b>' : '', restMode() === 'serie' ? (ex.rest ? `Descanso ${ex.rest}s` : '<b>Sin descanso: pasá directo al siguiente</b>') : '', ex.notes ? esc(ex.notes) : ''].filter(Boolean).join(' · ')}</div>
       <div class="prev">${esc(prevTxt)}</div>
-      ${sug ? `<div class="sug ${sug.up ? 'up' : 'keep'}">${sug.up ? '⬆︎ ' : ''}Hoy: ${sug.weight} kg${ex.perHand ? ' por mancuerna' : ''}${sug.why ? `<div class="muted">${esc(sug.why)}</div>` : ''}</div>` : ''}
+      ${sug ? `<div class="sug ${sug.up ? 'up' : 'keep'}">${sug.up ? '⬆︎ ' : ''}Hoy: ${sug.weight} kg${ex.perHand ? ' por mancuerna' : ''}${sug.why ? `<div class="sug-why">${esc(sug.why)}</div>` : ''}</div>` : ''}
       <details class="demo" ${prev ? '' : 'open'}><summary>Cómo se hace</summary>
         ${(ex.images || []).length ? `<div class="demo-imgs">${ex.images.map((src, k) => `<figure><img src="${esc(src)}" loading="lazy" alt=""><figcaption>${k === 0 ? 'Inicio' : 'Final'}</figcaption></figure>`).join('')}</div>` : ''}
         <a class="link" href="https://www.youtube.com/results?search_query=${encodeURIComponent(ex.name + ' técnica')}" target="_blank" rel="noopener">▶︎ Ver videos de técnica</a>
@@ -899,7 +902,12 @@ function validRoutine(r) {
 function renderAjustes() {
   const r = routine();
   const hasToken = !!localStorage.getItem(TOKEN_KEY);
-  view.innerHTML = `<div class="card stack"><h2>Conexión con el entrenador</h2>
+  setTimeout(() => document.getElementById('iosTimer')?.addEventListener('change', e => { data.iosTimer = e.target.checked; save(); toast(e.target.checked ? 'Listo: el descanso abre el atajo Descanso' : 'Temporizador del iPhone apagado'); }));
+  view.innerHTML = `<div class="card stack"><h2>Temporizador del iPhone</h2>
+    <div class="muted">Para que el descanso suene con la pantalla bloqueada (y en el reloj). Necesita el atajo "Descanso".</div>
+    <label class="row" style="gap:10px"><input type="checkbox" id="iosTimer" style="width:auto" ${data.iosTimer ? 'checked' : ''}> Usar el temporizador del iPhone</label>
+  </div>
+  <div class="card stack"><h2>Conexión con el entrenador</h2>
     <div class="muted">Tus datos se suben a un repo privado de tu GitHub, que solo vos y el entrenador leen.</div>
     <div><label>Repo privado</label><input id="repo" value="${esc(data.repo)}" autocapitalize="off" autocorrect="off"></div>
     <div><label>Token de GitHub ${hasToken ? '(guardado ✓)' : ''}</label><input id="token" type="password" placeholder="${hasToken ? '••••••••  (pegá uno nuevo para cambiarlo)' : 'github_pat_…'}" autocapitalize="off" autocorrect="off"></div>
