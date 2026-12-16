@@ -103,7 +103,7 @@ function watchWorkouts() {
     out.push({
       id, date: isNaN(d) ? id.slice(0, 10) : ymd(d),
       time: isNaN(d) ? '' : `${pad(d.getHours())}:${pad(d.getMinutes())}`,
-      type: String(w.tipo || 'Entrenamiento'), minutes: toMinutes(w.duracion ?? w.min),
+      type: String(w.tipo || 'Entrenamiento'), minutes: toMinutes(w.duracion ?? w.min), kcal: Math.round(firstNum(w.calorias)) || null,
       guess: (SPORT_MAP.find(([re]) => re.test(String(w.tipo))) || [])[1] || null
     });
   }));
@@ -578,7 +578,7 @@ function renderDeportes() {
   <div class="card"><h2>Últimas sesiones</h2>
     ${recent.length ? recent.map(s => { const w = s.watchId && wmap[s.watchId]; return `<div class="list-item"><div><h3>${esc(s.sport)} · ${s.minutes} min</h3>
       <div class="muted">${fmtDate(s.date)} · ${s.intensity ? `intensidad ${s.intensity}/5 (${INTENSITY[s.intensity].toLowerCase()})` : 'sin intensidad'}${s.notes ? ' · ' + esc(s.notes) : ''}</div>
-      ${w ? `<div class="muted">⌚ ${esc(w.type)} · ${w.minutes ?? '?'} min</div>` : ''}
+      ${w ? `<div class="muted">⌚ ${esc(w.type)} · ${w.minutes ?? '?'} min${w.kcal ? ` · ${w.kcal} kcal` : ''}</div>` : ''}
       ${eventFor(s) ? `<div class="muted">${esc(hrText(eventFor(s)))}</div>` : ''}</div>
       <button class="del" data-del="${s.id}" aria-label="Borrar">✕</button></div>`; }).join('')
       : '<div class="empty">Todavía no cargaste deportes.</div>'}
