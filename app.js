@@ -92,12 +92,20 @@ function healthFor(date) {
   return { sleep: ss ? ss.minutes : toMinutes(h.sueno ?? h.sueno_min), onset: ss ? ss.onset : null, latency: latency != null && latency < 300 ? latency : null, hrv: hrv != null ? Math.round(hrv) : null, rhr: firstNum(h.fc_reposo) };
 }
 const SPORT_MAP = [[/soccer|f[uú]tbol|f[uú]t ?\d|fulbo|football/i, 'Fútbol'], [/tennis|tenis/i, 'Tenis']];
+// Atajos a veces manda las listas como texto (un JSON por línea) en vez de matriz: se aceptan las dos.
+function asList(v) {
+  if (Array.isArray(v)) return v;
+  if (typeof v !== 'string' || !v.trim()) return [];
+  try { const a = JSON.parse(v); if (Array.isArray(a)) return a; } catch {}
+  return v.split(/\n/).map(l => { try { return JSON.parse(l); } catch { return null; } }).filter(x => x && typeof x === 'object');
+}
 // Entrenamientos del Watch (de los archivos de salud), sin duplicados.
 function watchWorkouts() {
   const seen = new Set(), out = [];
-  Object.values(data.health || {}).forEach(h => (h.entrenos || []).forEach(w => {
+  Object.values(data.health || {}).forEach(h => asList(h.entrenos).forEach(w => {
     const id = String(w.inicio || '');
-    if (!id || seen.has(id)) return;
+    // "Exercise Time" son los minutos de ejercicio (anillo verde), no entrenamientos iniciados.
+    if (!id || seen.has(id) || /exercise time|tiempo de ejercicio/i.test(String(w.tipo)) || (toMinutes(w.duracion) ?? 0) <= 2) return;
     seen.add(id);
     const d = new Date(id);
     out.push({
@@ -111,8 +119,16 @@ function watchWorkouts() {
 }
 // Partidos agendados en el Calendario (el atajo de Salud sube "agenda": [{titulo, inicio, fin}]).
 const SPORT_EVENT = /f[uú]t|fulbo|tenis|partido|p[aá]del/i;
-function agenda() {
+function agenda() { return cached('agenda', agendaRaw).map(e => ({ ...e })); }
+function agendaRaw() {
   const seen = new Set(), out = [];
+  let hr = null;
+  // Pulso del evento: el que manda el atajo, o si no viene, las muestras de FC del Watch en ese horario.
+  const hrIn = (a, b) => {
+    hr = hr || [...hrSamples()];
+    const v = hr.filter(([t]) => t >= a && t <= b).map(([, x]) => x);
+    return v.length >= 3 ? { avg: Math.round(v.reduce((x, y) => x + y, 0) / v.length), max: Math.round(Math.max(...v)) } : null;
+  };
   Object.keys(data.health || {}).sort().reverse().forEach(k => (data.health[k].agenda || []).forEach(ev => {
     const title = String(ev.titulo || '');
     // El atajo puede mandar todos los eventos del período: solo se usan los deportivos.
@@ -131,6 +147,12 @@ function agenda() {
       end: iso(ev.fin),
       hrAvg: firstNum(ev.fc_media) ? Math.round(firstNum(ev.fc_media)) : null, hrMax: firstNum(ev.fc_max) ? Math.round(firstNum(ev.fc_max)) : null });
   }));
+  out.forEach(e => {
+    if (e.hrAvg || !e.hasTime) return;
+    const a = Date.parse(e.start), b = Date.parse(e.end || e.start) + 15 * 60000;
+    const h = isNaN(a) ? null : hrIn(a, b);
+    if (h) { e.hrAvg = h.avg; e.hrMax = h.max; }
+  });
   return out.sort((a, b) => a.start.localeCompare(b.start));
 }
 const addDays = (date, n) => { const [y, m, d] = date.split('-').map(Number); return ymd(new Date(y, m - 1, d + n)); };
@@ -143,10 +165,15 @@ function hrZone(avg) {
 }
 // Pulso de la sesión de gimnasio: muestras de FC del Watch (el atajo de Salud manda "fc_muestras"
 // [{valor, fecha}] de las últimas 24 h) entre el primer tilde y "Mandar sesión".
-function hrSamples() {
+// Cache: el pulso y la agenda solo cambian cuando llega un archivo de salud nuevo.
+const healthKey = () => Object.keys(data.health || {}).length + JSON.stringify(data.healthFile || {});
+const memo = {};
+const cached = (name, fn) => { const k = healthKey(); if (!memo[name] || memo[name].k !== k) memo[name] = { k, v: fn() }; return memo[name].v; };
+function hrSamples() { return cached('hr', hrSamplesRaw); }
+function hrSamplesRaw() {
   const isoN = v => String(v || '').trim().replace(/([+-]\d{2})(\d{2})$/, '$1:$2');
   const seen = new Map();
-  Object.values(data.health || {}).forEach(h => (h.fc_muestras || []).forEach(m => {
+  Object.values(data.health || {}).forEach(h => asList(h.fc_muestras).forEach(m => {
     const t = new Date(isoN(m.fecha || m.inicio)).getTime(), v = firstNum(m.valor);
     if (!isNaN(t) && v > 30 && v < 230) seen.set(t, v);
   }));
