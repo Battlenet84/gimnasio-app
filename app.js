@@ -10,6 +10,12 @@ const empty = () => ({ version: 2, workouts: [], meals: [], sports: [], routine:
 let data = load();
 let defaultRoutine = null;
 data.sports = data.sports.filter(s => s.source !== 'watch');
+// Se mejoró cómo se leen los "Anotar" (varias comidas juntas, "ayer"): se vuelven a importar todos.
+if (!data.reimport2) {
+  data.meals = (data.meals || []).filter(m => m.source !== 'atajo');
+  data.sports = (data.sports || []).filter(s => s.source !== 'atajo');
+  data.imported = []; data.reimport2 = true; localStorage.setItem(KEY, JSON.stringify(data));
+}
 // Migración a "Mandar sesión": lo que ya se mandó con el botón viejo queda como sesión enviada.
 if (!data.sessionsMigrated) {
   if (data.lastSent) {
@@ -773,7 +779,23 @@ async function pullHealth() {
 }
 // Atajo "Anotar": texto libre dictado ("fútbol 90 minutos intensidad 4", "almorcé milanesa con puré").
 const NUM_WORDS = { un: 1, una: 1, uno: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5 };
-function parseQuick(text, date, fileName) {
+// Un mismo "Anotar" puede traer varias cosas: se corta donde arranca otra comida ("Desayuno…", "Almuerzo…",
+// "Después de…") y "ayer" pasa al día anterior.
+const SEG_START = /^(desayun|almuerz|almorc|merend|cena|cene|snack|colaci|(desp|deps|dps)\w* de\b|antes de|ayer|hoy)/i;
+function parseEntry(text, date, fileName) {
+  const segs = [];
+  String(text).split(/\n|(?<=[.;])\s+/).map(l => l.trim()).filter(Boolean).forEach(l => {
+    const plain = l.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    if (!segs.length || SEG_START.test(plain)) segs.push(l); else segs[segs.length - 1] += '\n' + l;
+  });
+  if (!segs.length) return [];
+  const multi = segs.length > 1;
+  return segs.map(seg => {
+    const t = seg.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    return parseQuick(seg, /\bayer\b/.test(t) ? addDays(date, -1) : date, fileName, multi);
+  });
+}
+function parseQuick(text, date, fileName, multi = false) {
   const t = text.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
   // "me acosté" (sin hora: vale la hora en que lo anotaste), o con hora: "me acosté 0:45", "apagué todo 23:30".
   if (/acost|acuest|apague|a dormir|a la cama|buenas noches/.test(t)) {
@@ -791,7 +813,9 @@ function parseQuick(text, date, fileName) {
       return { tipo: 'acostarse', fecha: morning, hora: `${pad(h)}:${pad(min)}` };
     }
   }
-  const sport = /tenis/.test(t) ? 'Tenis' : /futbol|partido|fulbo/.test(t) ? 'Fútbol' : /gimnasio|gym|corr(i|er)|nado|nadar|bici/.test(t) ? 'Otro' : null;
+  // Si habla de comida o bebida ("después de tenis tomé un Aquarius") es comida, no deporte.
+  const food = /desayun|almuerz|almorc|merend|\bcena|\bcene|comi|tome\b|\bml\b|empanada|cafe|agua|aquarius|gatorade|powerade|jugo|fruta|alfajor/.test(t);
+  const sport = food ? null : /tenis/.test(t) ? 'Tenis' : /futbol|partido|fulbo/.test(t) ? 'Fútbol' : /gimnasio|gym|corr(i|er)|nado|nadar|bici/.test(t) ? 'Otro' : null;
   if (sport) {
     let min = null, m;
     if ((m = t.match(/(\d+)\s*(min|minutos|')/))) min = +m[1];
@@ -804,7 +828,7 @@ function parseQuick(text, date, fileName) {
     return { tipo: 'deporte', deporte: sport, fecha: date, minutos: min || 0, intensidad, nota: text };
   }
   const hour = +(fileName.match(/-(\d{2})\d{4}\.json$/) || [])[1];
-  const comida = /desayun/.test(t) ? 'Desayuno' : /almuerz|almorce/.test(t) ? 'Almuerzo' : /merend/.test(t) ? 'Merienda' : /cena|cene/.test(t) ? 'Cena'
+  const comida = multi && !/desayun|almuerz|almorc|merend|cena|cene|snack|colacion/.test(t) ? 'Colación' : /desayun/.test(t) ? 'Desayuno' : /almuerz|almorce/.test(t) ? 'Almuerzo' : /merend/.test(t) ? 'Merienda' : /cena|cene/.test(t) ? 'Cena'
     : /snack|colacion/.test(t) ? 'Colación' : isNaN(hour) ? 'Colación' : hour < 11 ? 'Desayuno' : hour < 16 ? 'Almuerzo' : hour < 20 ? 'Merienda' : 'Cena';
   const pm = t.match(/(\d+)\s*(g|gr|gramos)\s*(de\s*)?prot/);
   // "Alfajor" a secas = Terrabusi clásico negro, salvo que digas otra marca o tipo.
@@ -824,17 +848,21 @@ async function pullEntries() {
     if (!r) continue;
     let e; try { e = JSON.parse(r.text); } catch { data.imported.push(f.name); continue; }
     const date = /^\d{4}-\d{2}-\d{2}/.test(String(e.fecha)) ? String(e.fecha).slice(0, 10) : f.name.slice(0, 10);
-    if (String(e.tipo || '').toLowerCase() === 'texto') e = parseQuick(String(e.texto || ''), date, f.name);
+    const list = String(e.tipo || '').toLowerCase() === 'texto' ? parseEntry(String(e.texto || ''), date, f.name) : [e];
+    for (const e of list) {
+    const date = /^\d{4}-\d{2}-\d{2}$/.test(String(e.fecha)) ? e.fecha : f.name.slice(0, 10);
     const tipo = String(e.tipo || '').toLowerCase();
     if (tipo === 'acostarse') {
       data.bedtimes = data.bedtimes || {}; data.bedtimes[e.fecha] = e.hora;
     } else if (tipo === 'comida') {
-      data.meals.push({ id: uid(), date, type: MEALS.find(m => m.toLowerCase() === String(e.comida || '').toLowerCase()) || 'Colación', text: String(e.texto || ''), protein: firstNum(e.proteina), source: 'atajo' });
+      data.meals.push({ id: uid(), date, type: MEALS.find(m => m.toLowerCase() === String(e.comida || '').toLowerCase()) || 'Colación', text: String(e.texto || ''), protein: firstNum(e.proteina), source: 'atajo', file: f.name });
     } else {
-      const entry = { id: uid(), date, sport: String(e.deporte || 'Otro'), minutes: toMinutes(`${e.minutos} min`) || 0, intensity: firstNum(e.intensidad), notes: String(e.nota || ''), source: 'atajo' };
+      const entry = { id: uid(), date, sport: String(e.deporte || 'Otro'), minutes: toMinutes(`${e.minutos} min`) || 0, intensity: firstNum(e.intensidad), notes: String(e.nota || ''), source: 'atajo', file: f.name };
       autoLink(entry); data.sports.push(entry);
     }
-    data.imported.push(f.name); n++;
+    n++;
+    }
+    data.imported.push(f.name);
   }
   if (n) toast(`${n} registro${n > 1 ? 's' : ''} cargado${n > 1 ? 's' : ''} desde atajos`);
 }
